@@ -8,7 +8,7 @@ import { BADGES, CHALLENGE_XP, STAGES, badgesOf, bestScore, bestStars, dailyChal
 import { loadAudio } from './audio.ts';
 import { PLAYER_COLORS, Shell, audio, effects, jingle, play, say, sfx, type Playable } from './stage.tsx';
 // The demo's games, each loaded on demand.
-const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Strike = play(() => import('./games/strike.ts'));
+const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Strike = play(() => import('./games/strike.ts')), Bubbles = play(() => import('./games/bubbles.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -22,6 +22,8 @@ const GAMES: Game[] = [
   // Kicks need room and the whole body in view, so two people take turns rather than share the stage.
   { id: 'strike', name: 'Strike', icon: '🥊', tone: ['#fb923c', '#e11d48'], blurb: 'Punch and kick the pads on the beat.', how: 'Hit each pad as its ring closes: cyan with your left, orange with your right. Round pads take a punch, low diamonds a kick out to the side or a knee in front. Duck the red bars. Faster strikes score Power.', maxPlayers: 1, Play: Strike,
     modes: [{ id: '', name: 'Full', blurb: 'Punches, kicks, knees and ducks. Stand back so your feet are in view' }, { id: 'hands', name: 'Boxing', blurb: 'Punches and ducks only, for a small room' }] },
+  // For little ones: hands only, nothing to lose, fits a small room. Two children always play as one team.
+  { id: 'bubbles', name: 'Bubble Pop', icon: '🫧', tone: ['#38bdf8', '#a78bfa'], blurb: 'Pop the floating bubbles. For little ones.', how: 'Touch the bubbles with either hand to pop them. No need to be fast: just reach. Golden bubbles are worth 3, and giant ones burst into little ones. Nothing is ever lost.', maxPlayers: 2, Play: Bubbles, team: true, crew: true },
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 

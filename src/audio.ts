@@ -56,6 +56,19 @@ export function whoosh(power = 0.5) {
   src.start(at); src.stop(at + dur);
 }
 
+// A bubble popping: a short sine whose pitch leaps upward. `pitch` 1 is a middle-sized bubble; smaller ones pop higher.
+export function bloop(pitch = 1, vol = 0.3) {
+  const c = audio(), at = c.currentTime, o = c.createOscillator(), g = c.createGain(), f = 340 * pitch * (0.94 + Math.random() * 0.12);
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f, at);
+  o.frequency.exponentialRampToValueAtTime(f * 3.2, at + 0.07);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+  o.connect(g).connect(fxBus);
+  o.start(at); o.stop(at + 0.14);
+}
+
 // Play one of a family's samples at random, slightly re-pitched each time so repeats never sound machine-gunned.
 export function sfx(family: string, { vol = 0.8, rate = 1, jitter = 0.08 } = {}) {
   const set = buffers.get(family);
