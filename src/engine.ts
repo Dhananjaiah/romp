@@ -455,13 +455,23 @@ const PLACES = {
     for (int i = 0; i < 3; i++) { float d = (p.y + 0.62 - float(i) * 0.17 - 0.015 * sin(p.x * 2.0 + float(i))) * 90.0; c = mix(c, i == 1 ? vec3(0.75, 0.75, 0.8) : vec3(0.7, 0.12, 0.16), exp(-d * d) * 0.6); }
     c = mix(c, vec3(0.13, 0.13, 0.17), smoothstep(0.06, 0.04, abs(abs(p.x) - 1.55)) * step(p.y, -0.22));
     c += vec3(1.0, 0.45, 0.15) * 0.04 / (0.25 + 4.0 * dot(p - vec2(0.0, -1.1), p - vec2(0.0, -1.1)));`,
+
+  // HIIT Circuit: a dark studio. A floor line, two upright light strips that warm from blue to orange and brighten while
+  // a set is on (uMood, 0..1, fed by the game), and a soft glow on the floor between the coach and the player.
+  studio: `vec3 c = mix(vec3(0.03, 0.03, 0.07), vec3(0.08, 0.05, 0.14), smoothstep(-1.0, 1.0, p.y));
+    float fl = -0.66, below = step(p.y, fl);
+    c = mix(c, vec3(0.05, 0.04, 0.09) + vec3(0.04, 0.03, 0.06) * (p.y - fl + 0.34) * 2.0, below);
+    float sx = (abs(p.x) - 1.3) * 16.0, strip = exp(-sx * sx) * smoothstep(-0.7, 0.95, p.y) * (1.0 - below);
+    c += mix(vec3(0.25, 0.35, 0.9), vec3(1.0, 0.4, 0.2), uMood) * strip * (0.22 + 0.3 * uMood);
+    vec2 q = p - vec2(0.0, fl); c += vec3(0.9, 0.5, 0.3) * uMood * 0.05 / (0.3 + 3.0 * dot(q, q));
+    float ly = (p.y - fl) * 140.0; c += vec3(0.3, 0.3, 0.5) * exp(-ly * ly) * 0.35;`,
 };
 export type Place = keyof typeof PLACES;
 // ---- the Mirror look: the room itself is the world ---------------------------------------------------------------------
 // The whole camera picture, mirrored and fitted to the stage, pulled toward the game's two tones and darkened so that
 // everything the game draws reads as the light in the room; each player stands in a pool of their own light, and a
 // thick frame keeps the raw picture off the edge of the screen. No person mask needed: the cheapest look there is.
-const TONES: Partial<Record<Place, [string, string]>> = { gym: ['#0b1020', '#fb923c'] };
+const TONES: Partial<Record<Place, [string, string]>> = { gym: ['#0b1020', '#fb923c'], studio: ['#0b0a1e', '#fb923c'] };
 export const mirrorOn = () => tuning.look === 'mirror' && !sim && !!feed.video?.videoWidth;
 // Stage units per picture-height, and where a point of the picture (x in 0..aspect, y in 0..1, mirrored) lands on the stage.
 export const feedUnit = (aspect: number) => (aspect >= W / H ? H : W / aspect);

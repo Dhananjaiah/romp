@@ -1,6 +1,6 @@
 # Romp Demo
 
-**Your body is the controller.** This copy of the free public Romp demo includes four camera-controlled games:
+**Your body is the controller.** This copy of the free public Romp demo includes five camera-controlled games:
 
 - **Run** — lean, jump, and duck through a three-lane endless runner.
 - **Slice** — swipe through fruit and dodge bombs, with Arcade, Classic, and Zen modes.
@@ -8,6 +8,10 @@
   Added in this fork; not part of the original demo.
 - **Bubble Pop** — touch the floating bubbles to pop them. Made for young children: hands only, nothing to lose.
   Added in this fork; not part of the original demo.
+- **HIIT Circuit** — an interval workout: copy the coach through 40 seconds of each move and 20 seconds of rest, with
+  your reps counted from the camera and a score for effort. Quick, Standard, and Long lengths. One player at a time.
+  Added in this fork; not part of the original demo. It is a game, not medical or fitness advice: stop if you feel
+  pain or dizzy.
 
 Play solo, together, or take turns. Stars, stages, activity points, daily quests, and profiles are saved on your device.
 
@@ -54,9 +58,10 @@ close a fist. Click or tap during a round to pause; Escape also pauses.
 ## Code map
 
 - `src/main.tsx` — menus, the game catalog, profiles, and results.
-- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts`, `src/games/bubbles.ts` — the games.
+- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts`, `src/games/bubbles.ts`, `src/games/hiit.ts` — the games.
 - `src/judge.ts` — Strike's timing rules, which judge each move against what was on the player's screen.
 - `src/drift.ts` — how Bubble Pop's bubbles move, and where a touch is judged when the screen runs behind.
+- `src/reps.ts` — HIIT Circuit's rep counters, workout plan, and effort points.
 - `src/pose.ts`, `src/pose.worker.ts` — camera input and MediaPipe tracking, including two-player support.
 - `src/engine.ts` — the persistent PlayCanvas renderer and shared scene tools.
 - `src/kit.ts`, `src/stage.tsx` — round timing, hands, hit testing, and the game shell.
