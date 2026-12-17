@@ -5,6 +5,7 @@ import { assignSlots, frameClock, handInZone, isAir, isLow, palm, leanOf, limbAn
 import { summary, DAY_GOAL } from './stats.ts';
 import { driftAt, judgedAge, type Drift } from './drift.ts';
 import { LATE, ducked, duckDone, grade, missed, onGrid, through } from './judge.ts';
+import { CIRCUIT, TUNE, counter, plan, setPoints, targetFor, type Body } from './reps.ts';
 import { STARS, STAGES, BADGES, badgesOf, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, unlockedStage, variantOf, xpOf } from './meta.ts';
 
 // A body: shoulders 0.1 apart (camera frame, aspect 1) centred at cx, wrists wherever we put them.
@@ -94,7 +95,8 @@ assert.equal(xpOf(log, 'A'), 40 + 40 + 40 + 40 + 10); // three sessions' points,
 assert.deepEqual([levelOf(0).level, levelOf(59).level, levelOf(60).level, levelOf(240).level], [1, 1, 2, 3]);
 assert.ok(badgesOf(log, 'A').includes('first') && badgesOf(log, 'A').includes('century') && !badgesOf(log, 'A').includes('explorer'));
 assert.ok(!badgesOf([...log, played('strike', 1, 10)], 'A').includes('explorer')); // one game still unplayed
-assert.ok(badgesOf([...log, played('strike', 1, 10), played('bubbles', 1, 10)], 'A').includes('explorer')); // every game, Strike and Bubble Pop too
+assert.ok(!badgesOf([...log, played('strike', 1, 10), played('bubbles', 1, 10)], 'A').includes('explorer')); // HIIT Circuit still unplayed
+assert.ok(badgesOf([...log, played('strike', 1, 10), played('bubbles', 1, 10), played('hiit', 1, 10)], 'A').includes('explorer')); // every game, Strike, Bubble Pop and HIIT too
 assert.ok(!badgesOf([played('slice', 1, 100, 99)], 'A').includes('century'));
 assert.ok(badgesOf([played('slice', 1, 100, 100)], 'A').includes('century'));
 assert.ok(!badgesOf(log.filter((s) => s.game === 'slice'), 'A').includes('explorer'));
@@ -169,11 +171,104 @@ assert.ok(Math.abs(onGrid(10.01, 0, 0.25) - 10.25) < 1e-9 && Math.abs(onGrid(10,
   assert.ok(driftAt(baby, 0.1, a)[0] > 2.4 && driftAt(baby, 10, b)[0] < 2 + 6 / 3 + 1e-6 && b[0] > 3.99);
 }
 
+// HIIT Circuit: rep counters read the body rig (shoulder-widths from the shoulders, y up), as pose.ts gives it.
+{
+  // A standing body, then whatever we move. rig rows: [x, y, visibility, vx, vy].
+  const stand = (): number[][] => {
+    const rig = Array.from({ length: 33 }, () => [0, 0, 1, 0, 0]);
+    const at = (k: number, x: number, y: number) => { rig[k][0] = x; rig[k][1] = y; };
+    at(0, 0, 0.8); at(11, -0.5, 0); at(12, 0.5, 0); at(15, -0.7, -1.35); at(16, 0.7, -1.35); at(23, -0.3, -1.6); at(24, 0.3, -1.6); at(25, -0.32, -2.8); at(26, 0.32, -2.8);
+    return rig;
+  };
+  const frame = (edit: (rig: number[][]) => void = () => {}, lift = 0, steer = 0): Body => { const rig = stand(); edit(rig); return { rig, lift, steer }; };
+  const run = (move: Parameters<typeof counter>[0], frames: Body[]) => { const c = counter(move), out = frames.map((f) => c.step(f)); return { c, out }; };
+  const up = (rig: number[][]) => { rig[15][1] = 1.5; rig[16][1] = 1.5; };
+  const half = (rig: number[][]) => { rig[15][1] = 0.4; rig[16][1] = 0.4; };
+
+  // Jumping jacks: arms up, down, up, down = 2 reps; one rep counts the moment the arms are up.
+  let r = run('jacks', [frame(), frame(up), frame(up), frame(), frame(up), frame()]);
+  assert.equal(r.c.reps, 2);
+  assert.deepEqual(r.out, [0, 1, 0, 0, 1, 0]);
+  // Jitter near the top line is still one rep: the arms have to come back down first.
+  r = run('jacks', [frame(), frame(up), frame(half), frame(up), frame(half), frame(up)]);
+  assert.equal(r.c.reps, 1);
+  // Arms only halfway up and back: no rep, but a cue.
+  r = run('jacks', [frame(), frame(half), frame()]);
+  assert.equal(r.c.reps, 0);
+  assert.equal(r.out[2], -1);
+  assert.equal(r.c.cue, 'Arms all the way up');
+  // Hands out of sight: nothing counts, and the counter says what it needs.
+  r = run('jacks', [frame((rig) => { rig[15][2] = 0.1; up(rig); })]);
+  assert.equal(r.c.reps, 0);
+  assert.equal(r.c.need, 'hands');
+
+  // Squats read the shoulders' drop: down far enough counts, the depth decides "good", a shallow dip gets a cue.
+  r = run('squats', [frame(), frame(undefined, -0.6), frame(undefined, -0.9), frame(), frame(undefined, -0.55), frame(), frame(undefined, -0.35), frame()]);
+  assert.equal(r.c.reps, 2);
+  assert.equal(r.c.good, 1);
+  assert.equal(r.out[7], -1);
+  assert.equal(r.c.cue, 'Sit a little lower');
+
+  // High knees: each knee up to hip height is a rep; knees hidden = "show me your knees".
+  const kneeUp = (side: number) => (rig: number[][]) => { rig[25 + side][1] = -1.75; };
+  r = run('knees', [frame(), frame(kneeUp(0)), frame(), frame(kneeUp(1)), frame(), frame(kneeUp(0))]);
+  assert.equal(r.c.reps, 3);
+  r = run('knees', [frame((rig) => { rig[25][2] = 0; rig[26][2] = 0; })]);
+  assert.equal(r.c.need, 'knees');
+  // Marching is the same with a lower line: a marching step is not a high knee.
+  const step = (rig: number[][]) => { rig[25][1] = -2.4; };
+  assert.equal(run('march', [frame(), frame(step), frame()]).c.reps, 1);
+  assert.equal(run('knees', [frame(), frame(step), frame()]).c.reps, 0);
+
+  // Sky punches: each arm straight up is a rep.
+  const punch = (side: number) => (rig: number[][]) => { rig[15 + side][1] = 1.6; };
+  assert.equal(run('punches', [frame(), frame(punch(0)), frame(), frame(punch(1)), frame(), frame(punch(0)), frame(punch(0))]).c.reps, 3);
+
+  // Side shuffle: left, right, left = 3; the same side twice in a row = 1.
+  assert.equal(run('shuffle', [frame(), frame(undefined, 0, -0.8), frame(), frame(undefined, 0, 0.8), frame(undefined, 0, -0.9)]).c.reps, 3);
+  assert.equal(run('shuffle', [frame(undefined, 0, 0.8), frame(), frame(undefined, 0, 0.8)]).c.reps, 1);
+
+  // Reach and touch: hands down by the knees, then both over the head = 1. Up again without touching down: a cue.
+  const low = (rig: number[][]) => { rig[15][1] = -2.6; rig[16][1] = -2.6; };
+  r = run('reach', [frame(), frame(low), frame(up), frame(), frame(up), frame(), frame(low), frame(up)]);
+  assert.equal(r.c.reps, 2);
+  assert.equal(r.out[4], -1);
+  assert.ok(TUNE.reach.high < 1.5 && TUNE.squats.deep > TUNE.squats.count);
+
+  // The plan: warm-up, then work and rest in turn (no rest after the last set), then the cool-down.
+  const std = plan(''), quick = plan('quick'), long = plan('long');
+  assert.deepEqual(std.map((p) => p.kind).join(' '), 'warm warm ready ' + Array(6).fill('work').join(' rest ') + ' cool cool');
+  assert.equal(quick.filter((p) => p.kind === 'work').length, 4);
+  assert.equal(long.filter((p) => p.kind === 'work').length, 12);
+  assert.deepEqual(std.filter((p) => p.kind === 'work').map((p) => p.move), CIRCUIT);
+  assert.ok(std.every((p, i) => p.kind !== 'rest' || p.move === std[i + 1].move)); // a rest shows the move that comes next
+  assert.equal(long.find((p) => p.kind === 'rest' && p.len === 30)?.set, 2); // a longer rest before round two
+  assert.equal(std.filter((p) => p.kind === 'work').every((p) => p.len === 40) && std.filter((p) => p.kind === 'rest').every((p) => p.len === 20), true);
+  const minutes = (ps: typeof std) => ps.reduce((a, p) => a + p.len, 0) / 60;
+  assert.ok(minutes(quick) > 4.5 && minutes(quick) < 6 && minutes(std) > 6.5 && minutes(std) < 8 && minutes(long) > 12.5 && minutes(long) < 14.5);
+
+  // Effort: the stage-1 target is worth 20 points, reaching this stage's target adds 10 × hardness, steady adds 5.
+  assert.deepEqual(setPoints('squats', 14, 1, true), { points: 35, onPace: true });
+  assert.deepEqual(setPoints('squats', 7, 1, false), { points: 10, onPace: false });
+  assert.equal(setPoints('squats', 0, 1, true).points, 0); // standing still earns nothing, steady or not
+  assert.ok(targetFor('jacks', 1.88) > targetFor('jacks', 1));
+  assert.equal(setPoints('squats', 14, 1.22, true).onPace, false); // stage 2 asks for more than stage 1's target
+  // Two stars at every stage is within reach of someone who keeps up with that stage's targets.
+  for (let st = 1; st <= STAGES; st++) {
+    const h = 1 + (st - 1) * 0.22, paced = (mode: string) => plan(mode).filter((p) => p.kind === 'work').reduce((a, p) => a + setPoints(p.move, targetFor(p.move, h), h, true).points, 0);
+    for (const mode of ['quick', '', 'long']) {
+      const goals = starGoals('hiit', st, mode);
+      assert.ok(paced(mode) >= goals[1], `stage ${st} ${mode || 'standard'}: on pace scores ${paced(mode)}, two stars need ${goals[1]}`);
+      assert.ok(paced(mode) < goals[2], `stage ${st} ${mode || 'standard'}: three stars should need more than the target pace`);
+    }
+  }
+}
+
 // The demo must offer only playable games, goals, and attainable badges.
-assert.deepEqual(Object.keys(STARS).sort(), ['bubbles', 'run', 'slice', 'strike']);
-assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['bubbles.ts', 'run.ts', 'slice.ts', 'strike.ts']);
+assert.deepEqual(Object.keys(STARS).sort(), ['bubbles', 'hiit', 'run', 'slice', 'strike']);
+assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['bubbles.ts', 'hiit.ts', 'run.ts', 'slice.ts', 'strike.ts']);
 const shell = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
-assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['bubbles', 'run', 'slice', 'strike']);
+assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['bubbles', 'hiit', 'run', 'slice', 'strike']);
 const maxStars = Object.keys(STARS).length * STAGES * 3;
 const completed = Object.keys(STARS).flatMap((game) => Array.from({ length: STAGES }, (_, i) => played(game, i + 1, 100000)));
 assert.ok(badgesOf(completed, 'A').includes('explorer'));

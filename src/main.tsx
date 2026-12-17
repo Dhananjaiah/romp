@@ -8,7 +8,7 @@ import { BADGES, CHALLENGE_XP, STAGES, badgesOf, bestScore, bestStars, dailyChal
 import { loadAudio } from './audio.ts';
 import { PLAYER_COLORS, Shell, audio, effects, jingle, play, say, sfx, type Playable } from './stage.tsx';
 // The demo's games, each loaded on demand.
-const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Strike = play(() => import('./games/strike.ts')), Bubbles = play(() => import('./games/bubbles.ts'));
+const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Strike = play(() => import('./games/strike.ts')), Bubbles = play(() => import('./games/bubbles.ts')), Hiit = play(() => import('./games/hiit.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -24,6 +24,9 @@ const GAMES: Game[] = [
     modes: [{ id: '', name: 'Full', blurb: 'Punches, kicks, knees and ducks. Stand back so your feet are in view' }, { id: 'hands', name: 'Boxing', blurb: 'Punches and ducks only, for a small room' }] },
   // For little ones: hands only, nothing to lose, fits a small room. Two children always play as one team.
   { id: 'bubbles', name: 'Bubble Pop', icon: '🫧', tone: ['#38bdf8', '#a78bfa'], blurb: 'Pop the floating bubbles. For little ones.', how: 'Touch the bubbles with either hand to pop them. No need to be fast: just reach. Golden bubbles are worth 3, and giant ones burst into little ones. Nothing is ever lost.', maxPlayers: 2, Play: Bubbles, team: true, crew: true },
+  // A workout, not a match: the moves need room and the whole body in view, so two people take turns.
+  { id: 'hiit', name: 'HIIT Circuit', icon: '⏱️', tone: ['#f97316', '#8b5cf6'], blurb: 'Interval workout: 40 seconds on, 20 off.', how: 'Copy the coach on the left and your reps are counted for you. Each move lasts 40 seconds, then 20 seconds of rest. Keep the bar above the yellow tick to stay on pace and earn bonus points. Higher stages raise the pace. Stop if you feel pain or dizzy.', maxPlayers: 1, Play: Hiit,
+    modes: [{ id: 'quick', name: 'Quick', blurb: '4 moves, about 5 minutes' }, { id: '', name: 'Standard', blurb: '6 moves, about 7 minutes' }, { id: 'long', name: 'Long', blurb: 'All 6 moves twice, about 13 minutes' }] },
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 
@@ -35,7 +38,7 @@ function keepAwake() {
   take();
   if (!watching) { watching = true; document.addEventListener('visibilitychange', take); }
 }
-const BADGE_ICON: Record<string, string> = { first: '👟', explorer: '🧭', century: '💯', double: '🔥', streak3: '📅', streak7: '🗓️', streak30: '⚡', stars10: '⭐', stars20: '🌟', stars30: '🌌', flawless: '💎', summit: '🏔️', five: '🖐️', level5: '💪', level10: '🏅', early: '🌅', runner: '🏁', boxer: '🥊' };
+const BADGE_ICON: Record<string, string> = { first: '👟', explorer: '🧭', century: '💯', double: '🔥', streak3: '📅', streak7: '🗓️', streak30: '⚡', stars10: '⭐', stars20: '🌟', stars30: '🌌', flawless: '💎', summit: '🏔️', five: '🖐️', level5: '💪', level10: '🏅', early: '🌅', runner: '🏁', boxer: '🥊', circuit: '⏱️' };
 
 const MODES = { solo: 'Solo', together: 'Together', turns: 'Take turns' } as const;
 type Mode = keyof typeof MODES;
