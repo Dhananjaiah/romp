@@ -299,7 +299,7 @@ function App() {
     // Then hold landscape: a phone in a tab would otherwise turn the game sideways when it is moved on its stand.
     try {
       void document.documentElement.requestFullscreen()
-        .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+        .then(() => (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
         .catch(() => {});
     } catch { /* not supported — play windowed */ }
     keepAwake(); // the game is played by moving, not touching: without this the phone's screen timeout dims it mid-round
