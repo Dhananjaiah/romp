@@ -436,6 +436,16 @@ const PLACES = {
     vec3 c = mix(vec3(0.20, 0.10, 0.06), vec3(0.34, 0.19, 0.10), hash(vec2(board, 1.0)) * 0.6 + grain * 0.4) * (1.0 - seam * 0.55);
     float disc = smoothstep(0.30, 0.295, length(p - vec2(0.0, 0.02))); c = mix(c, c * 1.5 + vec3(0.10, 0.05, 0.03), disc * 0.55);
     c += vec3(1.0, 0.55, 0.2) * (0.16 / (0.3 + 6.0 * dot(p - vec2(-0.8, 0.5), p - vec2(-0.8, 0.5))) + 0.16 / (0.3 + 6.0 * dot(p - vec2(0.8, 0.5), p - vec2(0.8, 0.5)))) * (0.9 + 0.1 * sin(t * 3.0));`,
+  // Bubble Pop: an evening sky, deep blue at the top and teal at the bottom, slow clouds, a few twinkling stars, and
+  // two soft hills. Dark enough that the bright bubbles stand out on a TV.
+  sky: `vec3 c = mix(vec3(0.07, 0.26, 0.36), vec3(0.08, 0.06, 0.26), smoothstep(0.05, 1.0, uv.y));
+    float cloud = noise(vec2(uv.x * 3.0 - t * 0.02, uv.y * 5.0)) * 0.6 + noise(vec2(uv.x * 7.0 - t * 0.035, uv.y * 11.0)) * 0.4;
+    c += vec3(0.10, 0.12, 0.22) * smoothstep(0.55, 0.85, cloud) * smoothstep(0.3, 0.75, uv.y);
+    vec2 cell = floor(uv * vec2(140.0, 80.0)); float star = step(0.986, hash(cell)) * (0.55 + 0.45 * sin(t * 2.0 + hash(cell + 7.0) * 40.0));
+    c += vec3(0.55, 0.55, 0.65) * star * smoothstep(0.45, 0.85, uv.y);
+    float far = 0.17 + 0.05 * sin(p.x * 2.1 + 0.6) + 0.025 * sin(p.x * 5.3), near = 0.09 + 0.04 * sin(p.x * 1.4 + 2.0) + 0.02 * sin(p.x * 4.1);
+    c = mix(c, vec3(0.06, 0.20, 0.16), smoothstep(far + 0.004, far - 0.004, uv.y));
+    c = mix(c, vec3(0.04, 0.14, 0.11), smoothstep(near + 0.004, near - 0.004, uv.y));`,
 
 };
 export type Place = keyof typeof PLACES;

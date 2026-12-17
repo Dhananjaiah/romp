@@ -7,8 +7,8 @@ import { DAY_GOAL, load, save, summary, type Session } from './stats.ts';
 import { BADGES, CHALLENGE_XP, STAGES, badgesOf, bestScore, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, totalStars, unlockedStage, variantOf, xpOf } from './meta.ts';
 import { loadAudio } from './audio.ts';
 import { PLAYER_COLORS, Shell, audio, effects, jingle, play, say, sfx, type Playable } from './stage.tsx';
-// The public demo includes two games, loaded on demand.
-const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts'));
+// The demo's games, each loaded on demand.
+const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Bubbles = play(() => import('./games/bubbles.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -19,6 +19,8 @@ const GAMES: Game[] = [
   { id: 'run', name: 'Run', icon: '🏃', tone: ['#ff8a3d', '#ff3d6e'], blurb: 'Endless runner. Lean, jump, duck.', how: 'Lean left or right to change lane. Jump the barrels and duck the beams. Never run into a crate stack. Grab coins and power-ups in the lanes.', maxPlayers: 2, Play: Run },
   { id: 'slice', name: 'Slice', icon: '🍉', tone: ['#3ddc84', '#0e9aa7'], blurb: 'Cut the fruit, dodge the bombs.', how: 'Swipe fast through the fruit. One swing through three or more pays extra, and so does a really hard cut. Glowing bananas are power-ups. Never touch a bomb.', maxPlayers: 2, Play: Slice, team: true,
     modes: [{ id: '', name: 'Arcade', blurb: '60 seconds, power-ups, bombs cost points' }, { id: 'classic', name: 'Classic', blurb: 'Three lives. Drop a fruit or hit a bomb and lose one' }, { id: 'zen', name: 'Zen', blurb: '90 calm seconds, no bombs. A good cool-down' }] },
+  // For little ones: hands only, nothing to lose, fits a small room. Two children always play as one team.
+  { id: 'bubbles', name: 'Bubble Pop', icon: '🫧', tone: ['#38bdf8', '#a78bfa'], blurb: 'Pop the floating bubbles. For little ones.', how: 'Touch the bubbles with either hand to pop them. No need to be fast: just reach. Golden bubbles are worth 3, and giant ones burst into little ones. Nothing is ever lost.', maxPlayers: 2, Play: Bubbles, team: true, crew: true },
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 

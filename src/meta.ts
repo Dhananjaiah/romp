@@ -4,7 +4,7 @@ import { DAY_GOAL, summary, type Session } from './stats.ts';
 
 // Score needed for 1, 2 and 3 stars at stage 1. Guesses until real scores come in — this table is the tuning knob.
 export const STARS: Record<string, [number, number, number]> = {
-  slice: [40, 80, 130], run: [400, 900, 1500],
+  slice: [40, 80, 130], run: [400, 900, 1500], bubbles: [20, 45, 75],
 };
 export const STAGES = 5;
 export const hardness = (stage: number) => 1 + (stage - 1) * 0.22; // games multiply speeds and spawn rates by this

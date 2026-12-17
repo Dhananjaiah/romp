@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { assignSlots, frameClock, handInZone, isAir, isLow, palm, leanOf, limbAngles, OneEuro, poseMatch, tuning } from './pose.ts';
 import { summary, DAY_GOAL } from './stats.ts';
+import { driftAt, judgedAge, type Drift } from './drift.ts';
 import { STARS, STAGES, BADGES, badgesOf, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, unlockedStage, variantOf, xpOf } from './meta.ts';
 
 // A body: shoulders 0.1 apart (camera frame, aspect 1) centred at cx, wrists wherever we put them.
@@ -90,7 +91,8 @@ assert.equal(unlockedStage([...log, { ...played('run', 1, 1000), variant: 'team'
 assert.equal(summary([{ ...played('run', 1, 1000), variant: 'team' }], 'A').best.run, undefined); // and its score is not your solo best
 assert.equal(xpOf(log, 'A'), 40 + 40 + 40 + 40 + 10); // three sessions' points, two stars, one stage-2 bonus
 assert.deepEqual([levelOf(0).level, levelOf(59).level, levelOf(60).level, levelOf(240).level], [1, 1, 2, 3]);
-assert.ok(badgesOf(log, 'A').includes('first') && badgesOf(log, 'A').includes('century') && badgesOf(log, 'A').includes('explorer'));
+assert.ok(badgesOf(log, 'A').includes('first') && badgesOf(log, 'A').includes('century') && !badgesOf(log, 'A').includes('explorer'));
+assert.ok(badgesOf([...log, played('bubbles', 1, 10)], 'A').includes('explorer')); // every game, Bubble Pop too
 assert.ok(!badgesOf([played('slice', 1, 100, 99)], 'A').includes('century'));
 assert.ok(badgesOf([played('slice', 1, 100, 100)], 'A').includes('century'));
 assert.ok(!badgesOf(log.filter((s) => s.game === 'slice'), 'A').includes('explorer'));
@@ -123,11 +125,26 @@ assert.ok(daily[0].have === Math.min(daily[0].goal, 120));
   assert.ok(!isAir(at(-0.4, 3))); // driving up out of a squat is not a jump
 }
 
-// The public demo must offer only playable games, goals, and attainable badges.
-assert.deepEqual(Object.keys(STARS).sort(), ['run', 'slice']);
-assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['run.ts', 'slice.ts']);
+// Bubble Pop: a bubble starts where it was made, rises, and a child's touch is judged against where it was on their screen.
+{
+  const d: Drift = { x0: 2, y0: -5, vy: 1.2, vx0: 0, vy0: 0, sway: 0.5, w: 1, ph: 0.7 }, a: [number, number] = [0, 0], b: [number, number] = [0, 0];
+  assert.deepEqual(driftAt(d, 0, a), [2, -5]);
+  assert.ok(Math.abs(driftAt(d, 3, a)[1] - (-5 + 3.6)) < 1e-9);
+  assert.ok(Math.abs(driftAt(d, 3, a)[0] - 2) <= 1); // sways, but stays near where it started
+  // With the screen 0.3 s behind, a touch at age 3 is checked against the bubble at age 2.7.
+  assert.ok(Math.abs(judgedAge(3, 0.3) - 2.7) < 1e-9);
+  assert.deepEqual(driftAt(d, judgedAge(3, 0.3), a), driftAt(d, 2.7, b));
+  assert.equal(judgedAge(0.2, 0.3), -1); // not on the child's screen yet: can't be touched
+  // A little bubble flung out of a giant one slows down: the push adds at most vx0 / DRAG, however long it flies.
+  const baby: Drift = { ...d, sway: 0, vy: 0, vx0: 6 };
+  assert.ok(driftAt(baby, 0.1, a)[0] > 2.4 && driftAt(baby, 10, b)[0] < 2 + 6 / 3 + 1e-6 && b[0] > 3.99);
+}
+
+// The demo must offer only playable games, goals, and attainable badges.
+assert.deepEqual(Object.keys(STARS).sort(), ['bubbles', 'run', 'slice']);
+assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['bubbles.ts', 'run.ts', 'slice.ts']);
 const shell = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
-assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['run', 'slice']);
+assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['bubbles', 'run', 'slice']);
 const maxStars = Object.keys(STARS).length * STAGES * 3;
 const completed = Object.keys(STARS).flatMap((game) => Array.from({ length: STAGES }, (_, i) => played(game, i + 1, 100000)));
 assert.ok(badgesOf(completed, 'A').includes('explorer'));
@@ -135,7 +152,7 @@ for (const badge of BADGES.filter((b) => b.id.startsWith('stars'))) {
   assert.ok(Number(badge.id.slice(5)) <= maxStars);
   assert.ok(badgesOf(completed, 'A').includes(badge.id));
 }
-// Every day must be completable using only the two demo games, even with old game history.
+// Every day must be completable using only the demo's games, even with old game history.
 for (let day = 1; day <= 366; day++) {
   const now = new Date(2026, 0, day, 12).getTime();
   const games = Object.keys(STARS).flatMap((game) => [0, 1].map(() => ({ ...played(game, 1, 100000, 100), t: now })));
