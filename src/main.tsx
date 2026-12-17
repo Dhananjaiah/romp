@@ -9,6 +9,7 @@ import { loadAudio } from './audio.ts';
 import { PLAYER_COLORS, Shell, audio, effects, jingle, play, say, sfx, type Playable } from './stage.tsx';
 // The demo's games, each loaded on demand.
 const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Strike = play(() => import('./games/strike.ts')), Bubbles = play(() => import('./games/bubbles.ts')), Hiit = play(() => import('./games/hiit.ts'));
+const Coach = play(() => import('./games/coach.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -27,6 +28,9 @@ const GAMES: Game[] = [
   // A workout, not a match: the moves need room and the whole body in view, so two people take turns.
   { id: 'hiit', name: 'HIIT Circuit', icon: '⏱️', tone: ['#f97316', '#8b5cf6'], blurb: 'Interval workout: 40 seconds on, 20 off.', how: 'Copy the coach on the left and your reps are counted for you. Each move lasts 40 seconds, then 20 seconds of rest. Keep the bar above the yellow tick to stay on pace and earn bonus points. Higher stages raise the pace. Stop if you feel pain or dizzy.', maxPlayers: 1, Play: Hiit,
     modes: [{ id: 'quick', name: 'Quick', blurb: '4 moves, about 5 minutes' }, { id: '', name: 'Standard', blurb: '6 moves, about 7 minutes' }, { id: 'long', name: 'Long', blurb: 'All 6 moves twice, about 13 minutes' }] },
+  // Strength reps with form checks. One player: the drills need room and the whole body in view.
+  { id: 'coach', name: 'Rep Coach', icon: '🏋️', tone: ['#22c55e', '#0ea5e9'], blurb: 'Counts your reps and checks your form.', how: 'Face the camera with your whole body in view. Do the reps and they are counted for you. After each rep you hear whether it was a good one, and if not, the one thing to fix. Each drill ends at its rep target. Higher stages raise the target. Stop if you feel pain or dizzy.', maxPlayers: 1, Play: Coach,
+    modes: [{ id: '', name: 'Full set', blurb: 'Squats, lunges, jumping jacks, then high knees' }, { id: 'squats', name: 'Squats', blurb: 'Depth, knees out, and a steady pace' }, { id: 'lunges', name: 'Lunges', blurb: 'Back knee low, front knee over your foot' }, { id: 'jacks', name: 'Jumping jacks', blurb: 'Arms all the way up, feet out wide' }, { id: 'knees', name: 'High knees', blurb: 'Knees up to hip height' }] },
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 
