@@ -2,7 +2,7 @@
 // duck the beams, dodge the crate stacks, sweep up coins, grab power-ups. Forest on the early stages, city later.
 // Two runners side by side share one obstacle sequence, so together-play is a fair race. Lean + vertical only: compact.
 import type { AnimTrack, Asset, ContainerResource, Entity, MeshInstance, StandardMaterial } from 'playcanvas';
-import { isAir, isLow, players } from '../pose.ts';
+import { inputDelay, isAir, isLow, players } from '../pose.ts';
 import { hardness } from '../meta.ts';
 import { boundsOf, color, fitted, flat, glowLook, ground, instanced, instantiate, lit, node, own, shade, shapes, show, sky, type View } from '../engine.ts';
 import { PLAYER_COLORS, bursts as makeBursts, hitSound, hitStop, music, round, say, scoreHud, sfx, type Game } from '../kit.ts';
@@ -127,6 +127,9 @@ export default async function runGame({ n, stage, onEnd, hud, scene }: Game) {
     const dt = Math.min(rawDt, 0.05), t = tick(rawDt);
     if (t === null) return;
     const speed = (13 + 9 * Math.max(0, t / ROUND)) * hard, move = speed * dt;
+    // Moves are judged against the track as the player saw it: a slow screen (casting to a TV) and the tracker both
+    // make a move arrive late, so the judging window sits this far further down the track. Drawing is unchanged.
+    const late = speed * inputDelay();
     g.dist += move;
     if (t >= 0 && g.dist > g.nextRow) { g.nextRow = g.dist + Math.max(11, 24 - 8 * (t / ROUND)) / Math.sqrt(hard) + 4; spawn(t); }
     if ((g.step -= dt) < 0) { g.step = 3.4 / speed; sfx('footstep_concrete', { vol: 0.25 }); }
@@ -166,12 +169,12 @@ export default async function runGame({ n, stage, onEnd, hud, scene }: Game) {
         if (!th.live) continue;
         th.z += move;
         th.obj.setLocalPosition(trackX(p), 0, th.z);
-        const near = Math.abs(th.z) < WINDOW;
+        const near = Math.abs(th.z - late) < WINDOW;
         if (th.kind === 'coins') {
           th.parts.forEach((c, k) => {
             if (!c.enabled) return;
             c.rotateLocal(0, dt * 5 * DEG, 0);
-            const cz = th.z - k * 1.7, magnet = g.magnet[p] > t && Math.abs(cz) < 6, at = c.getLocalPosition();
+            const cz = th.z - k * 1.7 - late, magnet = g.magnet[p] > t && Math.abs(cz) < 6, at = c.getLocalPosition();
             if (magnet) c.setLocalPosition(at.x + (R.x - at.x) * Math.min(1, dt * 10), at.y, at.z); // coins swing toward you
             if (pl.present && Math.abs(cz) < 0.9 && (magnet || th.lanes[0] === inLane) && !air) {
               c.enabled = false;
@@ -193,7 +196,7 @@ export default async function runGame({ n, stage, onEnd, hud, scene }: Game) {
           if (near && (th.kind === 'barrels' ? air : th.kind === 'beam' ? low : !th.lanes.includes(inLane))) th.cleared = true; // any moment in the window counts
           if (near && th.kind === 'crates' && th.lanes.includes(inLane)) th.cleared = false; // …except being inside a crate
           if (th.z < -WINDOW && (!next || th.z > next.z)) next = th;
-          if (th.z >= WINDOW && !th.taken.length) {
+          if (th.z - late >= WINDOW && !th.taken.length) {
             th.taken.push(true);
             if (!pl.present) { /* nobody running on this track */ }
             else if (th.cleared) { g.scores[p] += 15 * (1 + Math.min(20, ++g.combo[p]) / 10); hitSound('phaseJump', g.combo[p], 0.35); }
@@ -206,7 +209,7 @@ export default async function runGame({ n, stage, onEnd, hud, scene }: Game) {
             }
           }
         }
-        if (th.z > 12) { th.live = false; th.obj.destroy(); }
+        if (th.z - late > 12) { th.live = false; th.obj.destroy(); }
       }
       things[p] = list.filter((th) => th.live);
       g.hurt[p] = Math.max(0, g.hurt[p] - dt);
