@@ -1,9 +1,11 @@
 # Romp Demo
 
-**Your body is the controller.** This copy of the free public Romp demo includes three camera-controlled games:
+**Your body is the controller.** This copy of the free public Romp demo includes four camera-controlled games:
 
 - **Run** — lean, jump, and duck through a three-lane endless runner.
 - **Slice** — swipe through fruit and dodge bombs, with Arcade, Classic, and Zen modes.
+- **Strike** — punch, kick, and knee glowing pads on the beat and duck the bars, with Full and Boxing (hands only) modes.
+  Added in this fork; not part of the original demo.
 - **Bubble Pop** — touch the floating bubbles to pop them. Made for young children: hands only, nothing to lose.
   Added in this fork; not part of the original demo.
 
@@ -52,7 +54,8 @@ close a fist. Click or tap during a round to pause; Escape also pauses.
 ## Code map
 
 - `src/main.tsx` — menus, the game catalog, profiles, and results.
-- `src/games/run.ts`, `src/games/slice.ts`, `src/games/bubbles.ts` — the games.
+- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts`, `src/games/bubbles.ts` — the games.
+- `src/judge.ts` — Strike's timing rules, which judge each move against what was on the player's screen.
 - `src/drift.ts` — how Bubble Pop's bubbles move, and where a touch is judged when the screen runs behind.
 - `src/pose.ts`, `src/pose.worker.ts` — camera input and MediaPipe tracking, including two-player support.
 - `src/engine.ts` — the persistent PlayCanvas renderer and shared scene tools.

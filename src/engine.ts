@@ -447,13 +447,21 @@ const PLACES = {
     c = mix(c, vec3(0.06, 0.20, 0.16), smoothstep(far + 0.004, far - 0.004, uv.y));
     c = mix(c, vec3(0.04, 0.14, 0.11), smoothstep(near + 0.004, near - 0.004, uv.y));`,
 
+  // Strike: a gym after hours. Dark brick, the three ropes of a ring low across the back with its corner posts, and one
+  // light from above that kicks on each beat (uMood, 0..1, fed by the game).
+  gym: `float row = floor(uv.y * 18.0), shift = mod(row, 2.0) * 0.5, brick = step(0.07, fract(uv.y * 18.0)) * step(0.035, fract(uv.x * 9.0 + shift));
+    vec3 c = mix(vec3(0.05, 0.04, 0.07), vec3(0.12, 0.07, 0.09), hash(vec2(floor(uv.x * 9.0 + shift), row)) * 0.7 + noise(uv * vec2(60.0, 20.0)) * 0.3) * (0.55 + 0.45 * brick);
+    c += vec3(0.95, 0.85, 0.7) * exp(-p.x * p.x * 1.4) * smoothstep(-1.2, 1.0, p.y) * (0.12 + 0.10 * uMood);
+    for (int i = 0; i < 3; i++) { float d = (p.y + 0.62 - float(i) * 0.17 - 0.015 * sin(p.x * 2.0 + float(i))) * 90.0; c = mix(c, i == 1 ? vec3(0.75, 0.75, 0.8) : vec3(0.7, 0.12, 0.16), exp(-d * d) * 0.6); }
+    c = mix(c, vec3(0.13, 0.13, 0.17), smoothstep(0.06, 0.04, abs(abs(p.x) - 1.55)) * step(p.y, -0.22));
+    c += vec3(1.0, 0.45, 0.15) * 0.04 / (0.25 + 4.0 * dot(p - vec2(0.0, -1.1), p - vec2(0.0, -1.1)));`,
 };
 export type Place = keyof typeof PLACES;
 // ---- the Mirror look: the room itself is the world ---------------------------------------------------------------------
 // The whole camera picture, mirrored and fitted to the stage, pulled toward the game's two tones and darkened so that
 // everything the game draws reads as the light in the room; each player stands in a pool of their own light, and a
 // thick frame keeps the raw picture off the edge of the screen. No person mask needed: the cheapest look there is.
-const TONES: Partial<Record<Place, [string, string]>> = {};
+const TONES: Partial<Record<Place, [string, string]>> = { gym: ['#0b1020', '#fb923c'] };
 export const mirrorOn = () => tuning.look === 'mirror' && !sim && !!feed.video?.videoWidth;
 // Stage units per picture-height, and where a point of the picture (x in 0..aspect, y in 0..1, mirrored) lands on the stage.
 export const feedUnit = (aspect: number) => (aspect >= W / H ? H : W / aspect);
