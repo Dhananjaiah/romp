@@ -1,6 +1,6 @@
 # Romp Demo
 
-**Your body is the controller.** This copy of the free public Romp demo includes five camera-controlled games:
+**Your body is the controller.** This copy of the free public Romp demo includes six camera-controlled games:
 
 - **Run** — lean, jump, and duck through a three-lane endless runner.
 - **Slice** — swipe through fruit and dodge bombs, with Arcade, Classic, and Zen modes.
@@ -12,6 +12,10 @@
   your reps counted from the camera and a score for effort. Quick, Standard, and Long lengths. One player at a time.
   Added in this fork; not part of the original demo. It is a game, not medical or fitness advice: stop if you feel
   pain or dizzy.
+- **Rep Coach** — squats, lunges, jumping jacks, and high knees, one drill or the full set. Your reps are counted from
+  the camera, and after each rep you hear whether it was a good one and, if not, the one thing to fix (sit lower, knees
+  out, arms all the way up). Each drill ends at its rep target. One player at a time. Added in this fork; not part of
+  the original demo. It is a game, not medical or fitness advice: stop if you feel pain or dizzy.
 
 Play solo, together, or take turns. Stars, stages, activity points, daily quests, and profiles are saved on your device.
 
@@ -58,10 +62,11 @@ close a fist. Click or tap during a round to pause; Escape also pauses.
 ## Code map
 
 - `src/main.tsx` — menus, the game catalog, profiles, and results.
-- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts`, `src/games/bubbles.ts`, `src/games/hiit.ts` — the games.
+- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts`, `src/games/bubbles.ts`, `src/games/hiit.ts`, `src/games/coach.ts` — the games.
 - `src/judge.ts` — Strike's timing rules, which judge each move against what was on the player's screen.
 - `src/drift.ts` — how Bubble Pop's bubbles move, and where a touch is judged when the screen runs behind.
-- `src/reps.ts` — HIIT Circuit's rep counters, workout plan, and effort points.
+- `src/reps.ts` — the rep counters (shared by HIIT Circuit and Rep Coach), HIIT's workout plan, and effort points.
+- `src/form.ts` — Rep Coach's form checks, rep targets, and points.
 - `src/pose.ts`, `src/pose.worker.ts` — camera input and MediaPipe tracking, including two-player support.
 - `src/engine.ts` — the persistent PlayCanvas renderer and shared scene tools.
 - `src/kit.ts`, `src/stage.tsx` — round timing, hands, hit testing, and the game shell.

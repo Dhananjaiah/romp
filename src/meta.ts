@@ -4,12 +4,13 @@ import { DAY_GOAL, summary, type Session } from './stats.ts';
 
 // Score needed for 1, 2 and 3 stars at stage 1. Guesses until real scores come in — this table is the tuning knob.
 export const STARS: Record<string, [number, number, number]> = {
-  slice: [40, 80, 130], run: [400, 900, 1500], strike: [90, 200, 330], bubbles: [20, 45, 75], hiit: [90, 160, 240],
+  slice: [40, 80, 130], run: [400, 900, 1500], strike: [90, 200, 330], bubbles: [20, 45, 75], hiit: [90, 160, 240], coach: [220, 440, 600],
 };
 export const STAGES = 5;
 export const hardness = (stage: number) => 1 + (stage - 1) * 0.22; // games multiply speeds and spawn rates by this
 // A game's other modes have their own goals; a team of two is asked for a bit less than twice what one player is.
-export const MODE_STARS: Record<string, [number, number, number]> = { 'slice:classic': [30, 70, 120], 'slice:zen': [40, 70, 100], 'strike:hands': [80, 180, 300], 'hiit:quick': [60, 110, 160], 'hiit:long': [180, 320, 480] };
+export const MODE_STARS: Record<string, [number, number, number]> = { 'slice:classic': [30, 70, 120], 'slice:zen': [40, 70, 100], 'strike:hands': [80, 180, 300], 'hiit:quick': [60, 110, 160], 'hiit:long': [180, 320, 480],
+  'coach:squats': [55, 110, 150], 'coach:lunges': [55, 110, 150], 'coach:jacks': [55, 110, 150], 'coach:knees': [55, 110, 150] };
 export const variantOf = (mode: string, team: boolean) => [mode, team ? 'team' : ''].filter(Boolean).join('+');
 export const starGoals = (game: string, stage: number, variant = '') => {
   const team = variant.endsWith('team'), mode = variant.replace(/\+?team$/, '');
