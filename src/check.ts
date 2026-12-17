@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { assignSlots, frameClock, handInZone, isAir, isLow, palm, leanOf, limbAngles, OneEuro, poseMatch, tuning } from './pose.ts';
 import { summary, DAY_GOAL } from './stats.ts';
+import { LATE, ducked, duckDone, grade, missed, onGrid, through } from './judge.ts';
 import { STARS, STAGES, BADGES, badgesOf, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, unlockedStage, variantOf, xpOf } from './meta.ts';
 
 // A body: shoulders 0.1 apart (camera frame, aspect 1) centred at cx, wrists wherever we put them.
@@ -90,7 +91,8 @@ assert.equal(unlockedStage([...log, { ...played('run', 1, 1000), variant: 'team'
 assert.equal(summary([{ ...played('run', 1, 1000), variant: 'team' }], 'A').best.run, undefined); // and its score is not your solo best
 assert.equal(xpOf(log, 'A'), 40 + 40 + 40 + 40 + 10); // three sessions' points, two stars, one stage-2 bonus
 assert.deepEqual([levelOf(0).level, levelOf(59).level, levelOf(60).level, levelOf(240).level], [1, 1, 2, 3]);
-assert.ok(badgesOf(log, 'A').includes('first') && badgesOf(log, 'A').includes('century') && badgesOf(log, 'A').includes('explorer'));
+assert.ok(badgesOf(log, 'A').includes('first') && badgesOf(log, 'A').includes('century') && !badgesOf(log, 'A').includes('explorer'));
+assert.ok(badgesOf([...log, played('strike', 1, 10)], 'A').includes('explorer')); // every game, Strike too
 assert.ok(!badgesOf([played('slice', 1, 100, 99)], 'A').includes('century'));
 assert.ok(badgesOf([played('slice', 1, 100, 100)], 'A').includes('century'));
 assert.ok(!badgesOf(log.filter((s) => s.game === 'slice'), 'A').includes('explorer'));
@@ -123,11 +125,38 @@ assert.ok(daily[0].have === Math.min(daily[0].goal, 120));
   assert.ok(!isAir(at(-0.4, 3))); // driving up out of a squat is not a jump
 }
 
-// The public demo must offer only playable games, goals, and attainable badges.
-assert.deepEqual(Object.keys(STARS).sort(), ['run', 'slice']);
-assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['run.ts', 'slice.ts']);
+// Strike judges a move against what was on the player's screen when they made it. On time is on time, however slow the
+// screen: a strike due at 10 s that arrives 0.3 s late from a screen 0.3 s behind is perfect.
+assert.equal(grade(10.3, 0.3, 9, 10), 'perfect');
+assert.equal(grade(10.25, 0, 9, 10), 'good');
+assert.equal(grade(10.35, 0, 9, 10), 'ok');
+assert.equal(grade(9.6, 0, 9, 10), 'ok'); // early still counts once the pad was up
+assert.equal(grade(10 + LATE + 0.01, 0, 9, 10), null); // the pad had gone
+assert.equal(grade(10 + LATE + 0.01, 0.3, 9, 10), 'perfect'); // …unless the player's screen was still showing the beat
+assert.equal(grade(9.1, 0.3, 9, 10), null); // nobody reacts to a pad before it reached their screen
+assert.ok(!missed(10.6, 0.3, 10) && missed(10.75, 0.3, 10));
+assert.ok(Math.abs(onGrid(10.01, 0, 0.25) - 10.25) < 1e-9 && Math.abs(onGrid(10, 0, 0.25) - 10) < 1e-9 && Math.abs(onGrid(3.1, 1, 0.5) - 3.5) < 1e-9);
+{
+  // A kick fast enough to jump clean over a pad between two camera frames still went through it.
+  const path = new Float32Array(24);
+  path.set([1.033, 2, 0, 1, -2, 0]);
+  assert.ok(through(path, 2, 0, 0, 0.5));
+  assert.ok(!through(path, 2, 0, 1, 0.5));
+  assert.ok(!through(path, 0, 0, 0, 0.5)); // an unseen limb hits nothing
+  path.set([1, 0.2, 0.1]);
+  assert.ok(through(path, 1, 0, 0, 0.5));
+  // Ducking: history is [t, low] per frame, newest first. Down at 10.25 on a screen 0.3 s behind = under a bar due at 10.
+  const low = new Float32Array([10.4, 0, 10.25, 1, 10.1, 0]);
+  assert.ok(ducked(low, 3, 0.3, 10));
+  assert.ok(!ducked(low, 3, 0, 10)); // the same squat on a screen with no delay came 0.25 s late
+  assert.ok(!duckDone(10.4, 0.3, 10) && duckDone(10.5, 0.3, 10));
+}
+
+// The demo must offer only playable games, goals, and attainable badges.
+assert.deepEqual(Object.keys(STARS).sort(), ['run', 'slice', 'strike']);
+assert.deepEqual(readdirSync(new URL('./games/', import.meta.url)).sort(), ['run.ts', 'slice.ts', 'strike.ts']);
 const shell = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
-assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['run', 'slice']);
+assert.deepEqual([...shell.matchAll(/import\('\.\/games\/([^']+)\.ts'\)/g)].map((m) => m[1]).sort(), ['run', 'slice', 'strike']);
 const maxStars = Object.keys(STARS).length * STAGES * 3;
 const completed = Object.keys(STARS).flatMap((game) => Array.from({ length: STAGES }, (_, i) => played(game, i + 1, 100000)));
 assert.ok(badgesOf(completed, 'A').includes('explorer'));
@@ -135,7 +164,7 @@ for (const badge of BADGES.filter((b) => b.id.startsWith('stars'))) {
   assert.ok(Number(badge.id.slice(5)) <= maxStars);
   assert.ok(badgesOf(completed, 'A').includes(badge.id));
 }
-// Every day must be completable using only the two demo games, even with old game history.
+// Every day must be completable using only the demo's games, even with old game history.
 for (let day = 1; day <= 366; day++) {
   const now = new Date(2026, 0, day, 12).getTime();
   const games = Object.keys(STARS).flatMap((game) => [0, 1].map(() => ({ ...played(game, 1, 100000, 100), t: now })));
