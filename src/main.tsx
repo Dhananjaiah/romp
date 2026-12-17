@@ -368,8 +368,8 @@ function App() {
       {screen.at === 'start' && (
         <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '2rem' }}>
           <Logo huge />
-          <h2>Romp Demo · Run and Slice</h2>
-          <p className="dim">Two motion games with basic camera tracking.</p>
+          <h2>Romp Demo · {GAMES.map((g) => g.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}</h2>
+          <p className="dim">{GAMES.length} motion games with basic camera tracking.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
             {['📺 Stand the tablet under the TV', '🚶 Step back till your whole body shows', '✊ Point at a button, close your fist to press'].map((t) => <span className="goal" key={t}>{t}</span>)}
           </div>
