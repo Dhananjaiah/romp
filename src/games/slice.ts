@@ -8,7 +8,7 @@
 // sync) or rivals. Either way each player is quietly helped when fruit keeps getting past them: never shown, never said.
 import { Quat, Vec3, type Entity } from 'playcanvas';
 import { hardness } from '../meta.ts';
-import { sim } from '../pose.ts';
+import { inputDelay, sim } from '../pose.ts';
 import { backdrop, clippable, fitted, flat, instanced, node, setClip, shapes, show, tint } from '../engine.ts';
 import { H, PLAYER_COLORS, bestLine, bursts as makeBursts, comboText, divider, hands as makeHands, hitSound, hitStop, music, round, say, scoreHud, segDist, sfx, swept, zoneHalf, zoneX, type Game, type StageHand } from '../kit.ts';
 
@@ -34,7 +34,10 @@ type Half = { obj: Entity; nx: number; ny: number; x: number; y: number; vx: num
 type Piece = {
   state: 'off' | 'wait' | 'whole' | 'cut'; kind: Kind; flesh: string; power: Power; zone: number; wait: number; x: number; y: number; vx: number; vy: number; spin: number; age: number; rx: number; ry: number;
   whole: Entity; halo: Entity | null; halves: Half[]; along: Vec3; base: Quat;
+  past: Float32Array; head: number; // where it has been: [time, x, y] per frame, newest at `head` — see `seen`
 };
+// Enough frames of each piece's path to look back past the longest screen delay, even at 60 fps.
+const PAST = 48;
 // A launch: where across the zone (-1..1), how long after the phrase starts, how hard (1 = normal), and what.
 type Shot = { at: number; delay: number; lift?: number; kind?: Kind };
 // Phrases are the vocabulary of a round: written by hand so that each one invites a particular swing.
@@ -87,7 +90,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
       clippable(obj, FRUIT[type].flesh);
       return { obj, nx: 0, ny: 0, x: 0, y: 0, vx: 0, vy: 0 };
     });
-    return { state: 'off', kind, flesh: FRUIT[type].flesh, power: 'frenzy', zone: 0, wait: 0, x: 0, y: 0, vx: 0, vy: 0, spin: 0, age: 0, rx: 0, ry: 0, whole, halo, halves, along: new Vec3(), base: new Quat() };
+    return { state: 'off', kind, flesh: FRUIT[type].flesh, power: 'frenzy', zone: 0, wait: 0, x: 0, y: 0, vx: 0, vy: 0, spin: 0, age: 0, rx: 0, ry: 0, whole, halo, halves, along: new Vec3(), base: new Quat(), past: new Float32Array(PAST * 3), head: 0 };
   });
   // The finale: one giant melon per zone (one between you, as a team) that takes every hit you can land before it bursts.
   const melons = (rules.finale ? (team ? [0] : Array.from({ length: n }, (_, p) => zoneX(n, p))) : []).map((x) => {
@@ -126,6 +129,24 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
       vx: -side * (0.4 + Math.random() * 0.8) * help, vy: ((piece.kind === 'star' ? 11.5 : 10) + Math.random() * 1.6) * (shot.lift ?? 1) * Math.sqrt(floaty) * (0.96 + 0.04 * help), rx: Math.random() * 360, ry: Math.random() * 360,
     });
     if (piece.kind === 'power') piece.power = (['frenzy', 'double', 'freeze'] as Power[])[Math.floor(Math.random() * 3)];
+    for (let k = 0; k < PAST; k++) piece.past.set([clock, piece.x, piece.y], k * 3); // no path yet: it has always been here
+  };
+  // The game's own wall clock, for the paths above. A swing is judged against where a piece was when the player saw
+  // it: their move reaches the game late by the screen's delay plus the tracker's (see inputDelay in pose.ts).
+  let clock = 0;
+  const remember = (pc: Piece) => { pc.head = (pc.head + 1) % PAST; pc.past.set([clock, pc.x, pc.y], pc.head * 3); };
+  const seen = (pc: Piece, back: number) => {
+    if (back <= 0) return [pc.x, pc.y];
+    const when = clock - back;
+    if (when >= pc.past[pc.head * 3]) return [pc.x, pc.y]; // newer than the last frame drawn: where it is now
+    for (let k = 0; k < PAST - 1; k++) {
+      const a = ((pc.head - k + PAST) % PAST) * 3, b = ((pc.head - k - 1 + PAST) % PAST) * 3;
+      if (pc.past[b] > when) continue;
+      const span = pc.past[a] - pc.past[b], f = span > 0 ? (when - pc.past[b]) / span : 0;
+      return [pc.past[b + 1] + (pc.past[a + 1] - pc.past[b + 1]) * f, pc.past[b + 2] + (pc.past[a + 2] - pc.past[b + 2]) * f];
+    }
+    const z = ((pc.head + 1) % PAST) * 3; // older than anything kept: the oldest point there is
+    return [pc.past[z + 1], pc.past[z + 2]];
   };
   const take = (kind: Kind, bombsOk: boolean) => {
     const free = pieces.filter((p) => p.state === 'off' && p.kind === kind);
@@ -135,6 +156,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
   return (rawDt: number) => {
     const real = Math.min(rawDt, 0.05), t = tick(rawDt);
     if (t === null || g.over) return;
+    clock += rawDt;
     const ending = t >= length, progress = isFinite(length) ? Math.min(1, Math.max(0, t) / length) : Math.min(0.82, 0.17 + t / 140);
     const act = ACTS.find(([until]) => progress <= until) ?? ACTS[3], frenzy = mode === '' && t > length - FRENZY && !ending;
 
@@ -245,10 +267,12 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
         chain.n = 0;
       }
       if (t < 0 || ending || !h.on || h.speed < SLICE_SPEED) return;
-      const reach = R * (1.25 + 0.4 * g.assist[h.p]);
+      const reach = R * (1.25 + 0.4 * g.assist[h.p]), back = inputDelay();
       for (const pc of pieces) {
+        if (pc.state !== 'whole' || (!team && pc.zone !== h.p)) continue;
         // Fruit is judged kindly (anywhere along the last ~100ms of the swing); a bomb only if this very step went through its core.
-        if (pc.state !== 'whole' || (!team && pc.zone !== h.p) || !(pc.kind === 'bomb' ? segDist(pc.x, pc.y, h.px, h.py, h.x, h.y) < R * 0.9 : swept(h, pc.x, pc.y, reach))) continue;
+        const [px, py] = seen(pc, back);
+        if (!(pc.kind === 'bomb' ? segDist(px, py, h.px, h.py, h.x, h.y) < R * 0.9 : swept(h, px, py, reach))) continue;
         cutBy(h, i, pc, t);
         if (g.over) return;
       }
@@ -263,6 +287,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
         pc.rx += pc.spin * dt * DEG; pc.ry += pc.spin * dt * 0.7 * DEG;
         pc.whole.setLocalPosition(pc.x, pc.y, 0);
         pc.whole.setLocalEulerAngles(pc.rx, pc.ry, 0);
+        remember(pc);
         if (pc.y < -H / 2 - 2 * R && pc.vy < 0) { // dropped
           pc.state = 'off';
           if (pc.kind === 'fruit') { g.combo[pc.zone] = 0; g.assist[pc.zone] = Math.min(1, g.assist[pc.zone] + 0.12); lose(pc.x); }

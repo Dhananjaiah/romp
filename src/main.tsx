@@ -2,7 +2,7 @@
 // Driven by hand, touch or keyboard. A tap or click during a game pauses it and offers the way home.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { grip, perf, players, setPlayers, sim, startPose, track, tuning } from './pose.ts';
+import { SCREEN_DELAY_MAX, grip, perf, players, setPlayers, setScreenDelay, sim, startPose, track, tuning } from './pose.ts';
 import { DAY_GOAL, load, save, summary, type Session } from './stats.ts';
 import { BADGES, CHALLENGE_XP, STAGES, badgesOf, bestScore, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, totalStars, unlockedStage, variantOf, xpOf } from './meta.ts';
 import { loadAudio } from './audio.ts';
@@ -21,6 +21,15 @@ const GAMES: Game[] = [
     modes: [{ id: '', name: 'Arcade', blurb: '60 seconds, power-ups, bombs cost points' }, { id: 'classic', name: 'Classic', blurb: 'Three lives. Drop a fruit or hit a bomb and lose one' }, { id: 'zen', name: 'Zen', blurb: '90 calm seconds, no bombs. A good cool-down' }] },
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
+
+// Hold the screen on while Romp is open. Android lets the lock go whenever the page is hidden, so take it again on return.
+let awake: WakeLockSentinel | null = null, watching = false;
+function keepAwake() {
+  if (!('wakeLock' in navigator)) return;
+  const take = () => { if (document.visibilityState === 'visible' && (!awake || awake.released)) navigator.wakeLock.request('screen').then((l) => (awake = l), () => {}); };
+  take();
+  if (!watching) { watching = true; document.addEventListener('visibilitychange', take); }
+}
 const BADGE_ICON: Record<string, string> = { first: '👟', explorer: '🧭', century: '💯', double: '🔥', streak3: '📅', streak7: '🗓️', streak30: '⚡', stars10: '⭐', stars20: '🌟', stars30: '🌌', flawless: '💎', summit: '🏔️', five: '🖐️', level5: '💪', level10: '🏅', early: '🌅', runner: '🏁' };
 
 const MODES = { solo: 'Solo', together: 'Together', turns: 'Take turns' } as const;
@@ -252,6 +261,8 @@ function App() {
   const [who, setWho] = useState([0, 1]); // profile index per player slot
   const [mode, setMode] = useState<Mode>('solo');
   const [fx, setFx] = useState(effects.on);
+  const [delay, setDelay] = useState(tuning.screenDelay);
+  const nudgeDelay = (by: number) => { setScreenDelay(tuning.screenDelay + by); setDelay(tuning.screenDelay); };
   const [paused, setPaused] = useState(false);
   const [coop, setCoop] = useState(true); // two players: one team by default — it is what brings a couple back; rivals by choice
   const n = mode === 'together' ? 2 : 1; // bodies tracked at once; "turns" is two people, one at a time
@@ -285,7 +296,13 @@ function App() {
   const toggleFx = () => { effects.on = !fx; setFx(!fx); try { localStorage.setItem('romp.fx', fx ? 'off' : 'on'); } catch { /* private mode */ } };
   const start = async () => {
     // Fullscreen first: it needs the tap's user-activation, which is gone once the camera prompt and model load finish.
-    try { void document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported — play windowed */ }
+    // Then hold landscape: a phone in a tab would otherwise turn the game sideways when it is moved on its stand.
+    try {
+      void document.documentElement.requestFullscreen()
+        .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+        .catch(() => {});
+    } catch { /* not supported — play windowed */ }
+    keepAwake(); // the game is played by moving, not touching: without this the phone's screen timeout dims it mid-round
     void audio().resume(); // same reason: games are later started by a hand-dwell, which is not a user gesture
     void loadAudio(); // samples decode in the background; until then sounds fall back to synth blips
     try { await startPose(video.current!); } catch (e) {
@@ -508,6 +525,15 @@ function App() {
                 <button aria-pressed={tuning.model === 'full'} onClick={() => setTracker('romp.model', 'full')}>Precise</button>
                 <button aria-pressed={tuning.model === 'lite'} onClick={() => setTracker('romp.model', 'lite')}>Fast</button>
               </div>
+            </div>
+            <div className="row">
+              <span className="label">Screen delay</span>
+              <div className="seg">
+                <button disabled={delay <= 0} onClick={() => nudgeDelay(-20)}>−</button>
+                <button className="num" disabled>{delay} ms</button>
+                <button disabled={delay >= SCREEN_DELAY_MAX} onClick={() => nudgeDelay(20)}>+</button>
+              </div>
+              <span className="dim">Casting to a TV? Try 150, and raise it if jumps and cuts land late.</span>
             </div>
             <div className="row">
               <span className="label">Press with</span>

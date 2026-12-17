@@ -27,6 +27,7 @@ export type Player = {
 export const JOINT = { head: 0, shoulders: [11, 12], elbows: [13, 14], wrists: [15, 16], hips: [23, 24], knees: [25, 26], ankles: [27, 28], toes: [31, 32] } as const; // pairs are [screen-left, screen-right]
 
 const stored = (key: string) => { try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; } };
+export const SCREEN_DELAY_MAX = 500;
 
 // Calibration knobs. Guesses until tuned on the real tablet at real distance (PLAN P4).
 export const tuning = {
@@ -61,6 +62,9 @@ export const tuning = {
   // How players are shown in full-body games: 'camera' = their own picture, lifted out of the room; 'shadow' = the same
   // shape filled with their colour; 'avatar' = a drawn character from the skeleton (no mask needed: the cheapest).
   look: (['camera', 'mirror'].includes(stored('romp.look') ?? '') ? stored('romp.look') : 'shadow') as 'camera' | 'shadow' | 'mirror',
+  // Screen delay (ms): how long after the game draws a frame it actually shows up in front of the player. Near zero on
+  // the device's own screen; casting to a TV over Wi-Fi can add a few hundred. Set on the Tracking screen.
+  screenDelay: Math.max(0, Math.min(SCREEN_DELAY_MAX, Number(stored('romp.delay')) || 0)),
 };
 
 const mkPlayer = (): Player => ({
@@ -279,6 +283,15 @@ export function wantCutout(on: boolean) {
 
 // camFps vs the pose fps tells you which side is the bottleneck; grab = copying the frame out, model = the tracker itself.
 export const track = { lag: 0, camera: '', camFps: 0, grabMs: 0, modelMs: 0, frames: '', partner: '', fps2: 0, model2: 0 }; // partner/fps2/model2: player two's own tracker // frames: 'direct' (streamed to the tracker) or 'copied'
+
+// How late a player's move reaches the game, compared with what they were looking at when they made it: the screen's
+// own delay (they reacted to an old picture) plus the tracker's (camera frame to usable pose). Games judge a move
+// against where things were this long ago, so a move made on time on a slow screen still counts. In seconds.
+export const inputDelay = () => Math.min(SCREEN_DELAY_MAX, tuning.screenDelay + (sim ? 0 : track.lag)) / 1000;
+export function setScreenDelay(ms: number) {
+  tuning.screenDelay = Math.max(0, Math.min(SCREEN_DELAY_MAX, Math.round(ms)));
+  try { localStorage.setItem('romp.delay', String(tuning.screenDelay)); } catch { /* private mode */ }
+}
 
 // Fist-to-press. The pose model cannot see fingers, so while a menu wants it (`want`), the palm of the pointing hand
 // is cropped out of the frame and sent to a hand model after each pose result. Games never set `want`: zero cost in play.
