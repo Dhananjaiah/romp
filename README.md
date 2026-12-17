@@ -1,9 +1,11 @@
 # Romp Demo
 
-**Your body is the controller.** The free public Romp demo includes two camera-controlled games:
+**Your body is the controller.** This copy of the free public Romp demo includes three camera-controlled games:
 
 - **Run** — lean, jump, and duck through a three-lane endless runner.
 - **Slice** — swipe through fruit and dodge bombs, with Arcade, Classic, and Zen modes.
+- **Strike** — punch, kick, and knee glowing pads on the beat and duck the bars, with Full and Boxing (hands only) modes.
+  Added in this fork; not part of the original demo.
 
 Play solo, together, or take turns. Stars, stages, activity points, daily quests, and profiles are saved on your device.
 
@@ -49,8 +51,9 @@ close a fist. Click or tap during a round to pause; Escape also pauses.
 
 ## Code map
 
-- `src/main.tsx` — menus, the two-game catalog, profiles, and results.
-- `src/games/run.ts`, `src/games/slice.ts` — the demo games.
+- `src/main.tsx` — menus, the game catalog, profiles, and results.
+- `src/games/run.ts`, `src/games/slice.ts`, `src/games/strike.ts` — the games.
+- `src/judge.ts` — Strike's timing rules, which judge each move against what was on the player's screen.
 - `src/pose.ts`, `src/pose.worker.ts` — camera input and MediaPipe tracking, including two-player support.
 - `src/engine.ts` — the persistent PlayCanvas renderer and shared scene tools.
 - `src/kit.ts`, `src/stage.tsx` — round timing, hands, hit testing, and the game shell.
