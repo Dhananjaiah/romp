@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { assignSlots, frameClock, handInZone, isAir, isLow, palm, leanOf, limbAngles, OneEuro, poseMatch, tuning } from './pose.ts';
-import { summary, DAY_GOAL } from './stats.ts';
+import { summary, parse, DAY_GOAL } from './stats.ts';
+import { CROSS_HOLD, armsCrossed, holdTimer } from './gesture.ts';
 import { driftAt, judgedAge, type Drift } from './drift.ts';
 import { LATE, ducked, duckDone, grade, missed, onGrid, through } from './judge.ts';
 import { CIRCUIT, TUNE, counter, plan, setPoints, targetFor, type Body } from './reps.ts';
@@ -365,5 +366,60 @@ for (let day = 1; day <= 366; day++) {
   const legacy = [{ ...played('removed-game', 1, 100000), t: now }];
   assert.ok(dailyChallenges(legacy, 'A', {}, now).filter((q) => q.id.endsWith(':variety')).every((q) => q.have === 0));
 }
+
+// Pause by pose: wrists crossed in an X over the head, held still, pauses; nothing a game asks for does.
+{
+  const rig = (lx: number, ly: number, rx: number, ry: number, speed = 0) => {
+    const r = Array.from({ length: 33 }, () => [0, 0, 1, 0, 0]);
+    r[0] = [0, 0.75, 1, 0, 0]; // the nose
+    r[15] = [lx, ly, 1, speed, 0]; r[16] = [rx, ry, 1, speed, 0];
+    return r;
+  };
+  assert.ok(armsCrossed(rig(0.3, 1.6, -0.3, 1.5))); // an X over the head
+  assert.ok(!armsCrossed(rig(-0.6, -1, 0.6, -1))); // arms down at the sides
+  assert.ok(!armsCrossed(rig(0.35, -0.5, -0.35, -0.6))); // arms crossed over the chest, as in a squat
+  assert.ok(!armsCrossed(rig(-0.4, 0.3, 0.4, 0.3))); // boxing guard
+  assert.ok(!armsCrossed(rig(-1.8, 1.6, 1.8, 1.6))); // arms up and apart (the top of a jumping jack)
+  assert.ok(!armsCrossed(rig(-0.2, 2, 0.2, 2))); // hands up together, not crossed (a reach, a clap)
+  assert.ok(!armsCrossed(rig(0.3, 1.6, -0.3, 1.5, 6))); // a jack's clap that crosses on its way through
+  assert.ok(!armsCrossed(rig(0.2, 1.4, -1.6, 1.4))); // one hand reaching far to the other side (Slice, Bubble Pop)
+  assert.ok(!armsCrossed(rig(0.3, 2.4, -0.3, 0.9))); // one high, one low
+  const seen = rig(0.3, 1.6, -0.3, 1.5); seen[16][2] = 0.2;
+  assert.ok(!armsCrossed(seen)); // a wrist the camera cannot see
+  const faceless = rig(0.3, 1.6, -0.3, 1.5); faceless[0][2] = 0;
+  assert.ok(armsCrossed(faceless)); // the face hidden behind the arms still counts
+  assert.ok(!armsCrossed([])); // no body yet
+  const hold = holdTimer(), frame = 1 / 60;
+  let fired = 0, k = 0;
+  for (let i = 0; i < Math.ceil(CROSS_HOLD / frame) + 30; i++) if ((k = hold(true, frame)) === 1) fired++;
+  assert.equal(fired, 1); // held on and on: one pause, not one per frame
+  assert.equal(k, 0);
+  assert.ok(hold(false, frame) === 0 && hold(true, frame) > 0); // apart, then crossed again: counts afresh
+  const brief = holdTimer();
+  for (let i = 0; i < 30; i++) assert.ok(brief(i % 20 < 15, frame) < 1); // a quarter-second cross, again and again, never fires
+}
+
+// A damaged save never stops Romp from starting, and keeps what is still good in it.
+assert.deepEqual(parse(null).sessions, []);
+assert.ok(parse(null).profiles.length >= 2);
+assert.deepEqual(parse('{not json').profiles, ['Player 1', 'Player 2', 'Guest']);
+assert.deepEqual(parse('42').sessions, []);
+{
+  const good = { t: 1, game: 'run', who: 'Jai', score: 10, points: 5 };
+  const db = parse(JSON.stringify({ profiles: ['Jai', 'Jai', '', 7], sessions: [good, null, { t: 'x' }, { ...good, score: null }] }));
+  assert.deepEqual(db.sessions, [good]);
+  assert.equal(db.profiles[0], 'Jai');
+  assert.equal(new Set(db.profiles).size, db.profiles.length); // no duplicate names, or Switch would pick the same player twice
+  assert.ok(db.profiles.length >= 2);
+}
+
+// The shell: every way out of a round is wired up, and the results screen keeps its buttons on screen.
+assert.ok(shell.includes("addEventListener('popstate'"), 'Back button handling');
+assert.ok(shell.includes("'fullscreenchange'") && shell.includes("'visibilitychange'"), 'pause when the app is hidden or leaves fullscreen');
+assert.ok(/className="screen done"[\s\S]*className="actions"/.test(shell), 'results buttons in the always-visible row');
+const css = readFileSync(new URL('./ui.css', import.meta.url), 'utf8');
+assert.ok(/font-size: min\(calc\(100vw \/ 96\), calc\(100vh \/ 54\)\)/.test(css), 'the shell scales to fit the height as well as the width');
+const stageCode = readFileSync(new URL('./stage.tsx', import.meta.url), 'utf8');
+assert.ok(stageCode.includes('className="pausebtn"') && stageCode.includes('armsCrossed('), 'a pause button and the crossed-arms pause');
 
 console.log('ok');

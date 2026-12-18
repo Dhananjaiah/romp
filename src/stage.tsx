@@ -1,15 +1,20 @@
 // The 16:9 stage: a HUD of DOM text written via refs (nothing per-frame goes through React state), and under it the
 // one PlayCanvas canvas. The engine and the game are fetched when the first round starts — the menus never pay for them.
 import { createContext, useContext, useEffect, useMemo, useRef, type FC } from 'react';
-import { music } from './audio.ts';
+import { music, sfx } from './audio.ts';
+import { armsCrossed, holdTimer } from './gesture.ts';
+import { players } from './pose.ts';
 import type { GameModule, GameProps, Hud } from './kit.ts';
 export { audio, jingle, say, sfx } from './audio.ts';
 export { PLAYER_COLORS, effects, paceSummary } from './pace.ts';
 export type { GameProps } from './kit.ts';
 
-// The shell's hook into a running game: a tap or click anywhere on the stage asks to pause, and while paused the
-// frame loop stops (so every game's clock stops with it). Context, so no game has to know any of this exists.
+// The shell's hook into a running game: a tap or click anywhere on the stage, the pause button, or arms crossed over the head
+// and held for a moment ask to pause, and while paused the frame loop stops (so every game's clock stops with it). Context, so no
+// game has to know any of this exists.
 export const Shell = createContext({ paused: false, pause: () => {} });
+// How long "Finished!" stays up between the last moment of a round and the results, so the end is seen, not a jump cut.
+export const END_BEAT = 1400;
 
 // The shell mounts a game as a component; its code and models are only fetched when it is first played.
 // `warm()` starts fetching both ahead of time (the shell calls it on the briefing screen), so "Play" never waits on the network.
@@ -45,9 +50,30 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
     };
     return Object.assign(set, { flash, shake, banner, pop, p: (kind: 's' | 'h', p: number, text: string) => set(kind + p, text) });
   }, []);
-  const shell = useContext(Shell), finish = useRef(onEnd);
+  const shell = useContext(Shell), finish = useRef(onEnd), ending = useRef(false), ask = useRef(shell.pause);
   finish.current = onEnd;
+  ask.current = shell.pause;
+  const pause = () => { if (!ending.current) ask.current(); };
   useEffect(() => { paused.current = shell.paused; engine.current?.pause(shell.paused); }, [shell.paused]);
+  // Arms crossed over the head, held: watched on its own clock, since the engine's frame loop stops while paused.
+  useEffect(() => {
+    const timers = [holdTimer(), holdTimer()];
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = (now - last) / 1000, ring = els.current.hold;
+      last = now;
+      let most = 0;
+      for (let p = 0; p < n; p++) {
+        const pl = players[p], on = !paused.current && !ending.current && pl.present && armsCrossed(pl.rig), k = timers[p](on, dt);
+        if (k === 1) { timers.forEach((t) => t.disarm()); sfx('click', { vol: 0.6 }); pause(); most = 0; break; }
+        most = Math.max(most, k);
+      }
+      if (ring) { ring.hidden = most < 0.15; ring.style.setProperty('--p', String(most)); }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- reads refs only
   useEffect(() => {
     let gone = false;
     const cleanups: (() => void)[] = [];
@@ -56,7 +82,14 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
       if (gone) return;
       engine.current = pc;
       pc.mount(els.current.stage!);
-      const tick = await game.default({ n, stage, mode, team, best, hud, scene: pc.begin(game.view), onEnd: (scores, notes) => { if (!gone) finish.current(scores, notes); }, cleanup: (fn) => cleanups.push(fn) });
+      const tick = await game.default({ n, stage, mode, team, best, hud, scene: pc.begin(game.view), onEnd: (scores, notes) => {
+        if (gone || ending.current) return;
+        ending.current = true; // one ending per round, and no pausing over it
+        const over = els.current.over, big = els.current.big;
+        if (big) big.textContent = '';
+        if (over) { over.textContent = 'Finished!'; over.animate([{ scale: 1.8, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 380, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }); }
+        window.setTimeout(() => { if (!gone) finish.current(scores, notes); }, END_BEAT);
+      }, cleanup: (fn) => cleanups.push(fn) });
       if (gone) return;
       pc.run(tick);
       pc.pause(paused.current);
@@ -65,8 +98,10 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- a round is mounted once; the shell remounts (key) for the next one
   const el = (key: string, className: string) => <div className={`hud ${className}`} ref={(e) => void (els.current[key] = e)} />;
   return (
-    <div className="stage" ref={(e) => void (els.current.stage = e)} onClick={shell.pause}>
-      {el('flash', 'flash')}{el('clock', 'clock')}{el('big', 'big')}{el('banner', 'banner')}
+    <div className={n === 2 && !team ? 'stage p2' : 'stage'} ref={(e) => void (els.current.stage = e)} onClick={pause}>
+      {el('flash', 'flash')}{el('clock', 'clock')}{el('big', 'big')}{el('banner', 'banner')}{el('over', 'over')}
+      <button className="pausebtn" aria-label="Pause" onClick={(e) => { e.stopPropagation(); pause(); }}>⏸</button>
+      <div className="hold" hidden ref={(e) => void (els.current.hold = e)}>Hold the X<br />to pause</div>
       <div className="pops" ref={(e) => void (els.current.pops = e)}>{Array.from({ length: 14 }, (_, k) => <span key={k} />)}</div>
       {/* A team has one score, in the middle; each player keeps their own hint. */}
       {el('s0', team ? 'score team' : n === 1 ? 'score solo' : 'score p1')}{el('h0', n === 1 ? 'hint solo' : 'hint p1')}

@@ -174,11 +174,14 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
       if (t < 0 || ending || (g.spawnIn[z] -= real * slowed) > 0) continue;
       const rush = g.power.frenzy[own] > 0;
       g.spawnIn[z] = (rush ? 0.3 : frenzy ? 0.34 : act[1] * (1 - 0.25 * progress) * (mode === 'zen' ? 1.25 : 1) * (rules.lives ? Math.max(0.45, 1 - t / 200) : 1) + Math.random() * 0.3) / hard; // Classic only ever gets faster
-      const name = rush ? (Math.random() < 0.5 ? 'fountain' : 'fan') : storm && Math.random() < 0.45 ? (Math.random() < 0.5 ? 'dare' : 'bomb') : pick(act[2]);
+      const bombsNow = rules.bombs && t > 6, picked = pick(act[2]);
+      // With no bombs allowed (Zen, or the first seconds of a round), a bomb-only phrase would launch nothing at all and
+      // leave an empty gap: throw a single fruit instead.
+      const name = rush ? (Math.random() < 0.5 ? 'fountain' : 'fan') : storm && Math.random() < 0.45 ? (Math.random() < 0.5 ? 'dare' : 'bomb') : picked === 'bomb' && !bombsNow ? 'single' : picked;
       // Now and then a power-up rides along instead (Arcade only, three a round, never in the last act).
       const power = rules.powers && g.powersLeft > 0 && progress > 0.2 && progress < 0.8 && Math.random() < 0.09 && !rush;
       for (const shot of power ? [{ at: Math.random() * 1.2 - 0.6, delay: 0, kind: 'power' as Kind, lift: 1.1 }] : PHRASES[name]()) {
-        const piece = take(shot.kind ?? 'fruit', rules.bombs && !rush && !frenzy && t > 6);
+        const piece = take(shot.kind ?? 'fruit', bombsNow && !rush && !frenzy);
         if (!piece) continue;
         if (piece.kind === 'power') g.powersLeft--;
         launch(piece, z, shot);

@@ -7,9 +7,21 @@ type Db = { profiles: string[]; sessions: Session[] };
 const KEY = 'romp.v1';
 export const DAY_GOAL = 50; // activity points that make a day count toward the streak
 
-export const load = (): Db =>
-  JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? { profiles: ['Player 1', 'Player 2', 'Guest'], sessions: [] };
-export const save = (db: Db) => localStorage.setItem(KEY, JSON.stringify(db));
+const fresh = (): Db => ({ profiles: ['Player 1', 'Player 2', 'Guest'], sessions: [] });
+// A save that cannot be read (cut off, edited by hand, private mode) must never stop Romp from starting: keep what is
+// usable, and fall back to a fresh one for the rest. Two profiles are always there for "Together".
+export function parse(text: string | null): Db {
+  let raw: unknown;
+  try { raw = JSON.parse(text ?? 'null'); } catch { return fresh(); }
+  if (!raw || typeof raw !== 'object') return fresh();
+  const { profiles, sessions } = raw as Partial<Db>;
+  const names = Array.isArray(profiles) ? [...new Set(profiles.filter((p): p is string => typeof p === 'string' && p.trim() !== ''))] : [];
+  for (const spare of fresh().profiles) if (names.length < 2 && !names.includes(spare)) names.push(spare);
+  const rows = Array.isArray(sessions) ? sessions.filter((x): x is Session => !!x && typeof x === 'object' && typeof x.t === 'number' && typeof x.game === 'string' && typeof x.who === 'string' && typeof x.score === 'number' && typeof x.points === 'number' && isFinite(x.score) && isFinite(x.points)) : [];
+  return { profiles: names, sessions: rows };
+}
+export const load = (): Db => { try { return parse(localStorage.getItem(KEY)); } catch { return fresh(); } };
+export const save = (db: Db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full or blocked: play on, unsaved */ } };
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-CA'); // local YYYY-MM-DD
 

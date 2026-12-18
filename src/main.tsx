@@ -1,6 +1,7 @@
 // Shell: start → home → briefing (stage, goals) → play → results (stars, XP, badges) → stats / badges.
-// Driven by hand, touch or keyboard. A tap or click during a game pauses it and offers the way home.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+// Driven by hand, touch or keyboard. During a game, arms crossed over the head, the pause button, a tap, Escape, or the phone's Back
+// button pause it and offer the way home; Back on any other screen goes home.
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SCREEN_DELAY_MAX, grip, perf, players, setPlayers, setScreenDelay, sim, startPose, track, tuning } from './pose.ts';
 import { DAY_GOAL, load, save, summary, type Session } from './stats.ts';
@@ -34,6 +35,17 @@ const GAMES: Game[] = [
 ];
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 
+// Fullscreen, then hold landscape: a phone in a tab would otherwise turn the game sideways when it is moved on its
+// stand. Browsers only allow it from a real tap, so from a hand-press this quietly does nothing.
+function fullscreen() {
+  if (document.fullscreenElement) return;
+  try {
+    void document.documentElement.requestFullscreen?.()
+      .then(() => (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  } catch { /* not supported — play windowed */ }
+}
+
 // Hold the screen on while Romp is open. Android lets the lock go whenever the page is hidden, so take it again on return.
 let awake: WakeLockSentinel | null = null, watching = false;
 function keepAwake() {
@@ -47,7 +59,7 @@ const BADGE_ICON: Record<string, string> = { first: '👟', explorer: '🧭', ce
 const MODES = { solo: 'Solo', together: 'Together', turns: 'Take turns' } as const;
 type Mode = keyof typeof MODES;
 type Reward = { stars: number; xp: number; newBest: boolean; levelUp: number; badges: string[]; challenges: string[] };
-type Round = { game: Game; stage: number; mode: string; turn: number; scores: number[]; points: number[]; rewards: Reward[]; notes: string[][] };
+type Round = { game: Game; stage: number; mode: string; turn: number; scores: number[]; points: number[]; rewards: Reward[]; notes: string[][]; take?: number }; // take: bumped by Restart, so the round remounts
 type Screen = { at: 'start' | 'home' | 'stats' | 'badges' | 'tracking' } | { at: 'brief'; game: Game; stage: number; mode: string } | ({ at: 'play' | 'next' | 'results' } & Round);
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties; // CSS custom properties for inline style
@@ -276,6 +288,7 @@ function App() {
   const [delay, setDelay] = useState(tuning.screenDelay);
   const nudgeDelay = (by: number) => { setScreenDelay(tuning.screenDelay + by); setDelay(tuning.screenDelay); };
   const [paused, setPaused] = useState(false);
+  const [countIn, setCountIn] = useState(0); // 3, 2, 1 on the way back into a paused round, so nobody is caught mid-step
   const [coop, setCoop] = useState(true); // two players: one team by default — it is what brings a couple back; rivals by choice
   const n = mode === 'together' ? 2 : 1; // bodies tracked at once; "turns" is two people, one at a time
   const energy0 = useRef([0, 0]);
@@ -287,33 +300,68 @@ function App() {
     return () => removeEventListener('click', click);
   }, []);
 
-  // Pause: stop the frame loop (Shell context) and the audio clock, so rhythm games freeze too.
-  const shell = useMemo(() => ({ paused, pause: () => { setPaused(true); void audio().suspend(); } }), [paused]);
-  const resume = () => { setPaused(false); void audio().resume(); };
+  // Pause: stop the frame loop (Shell context) and the audio clock, so rhythm games freeze too. Only a round can pause:
+  // Escape or Back on a menu must never leave a paused flag behind for the next round to start under.
+  const screenRef = useRef(screen), pausedRef = useRef(paused);
+  screenRef.current = screen;
+  const pauseGame = useCallback(() => {
+    if (screenRef.current.at !== 'play') return;
+    setCountIn(0); // pausing again during the count-in stays paused
+    if (pausedRef.current) return;
+    pausedRef.current = true;
+    setPaused(true);
+    void audio().suspend();
+  }, []);
+  const shell = useMemo(() => ({ paused, pause: pauseGame }), [paused, pauseGame]);
+  const unpause = () => { pausedRef.current = false; setPaused(false); setCountIn(0); void audio().resume(); };
+  const resume = () => { fullscreen(); setCountIn(3); };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && shell.pause();
+    if (!countIn) return;
+    const id = setTimeout(() => (countIn === 1 ? unpause() : setCountIn(countIn - 1)), 800);
+    return () => clearTimeout(id);
+  }, [countIn]); // eslint-disable-line react-hooks/exhaustive-deps -- unpause only touches setters and refs
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && pauseGame();
+    // Leaving fullscreen (Android's Back does that first) or switching away from the app pauses a round rather than
+    // letting it run on unseen.
+    const screenOff = () => { if (!document.fullscreenElement) pauseGame(); };
+    const hidden = () => { if (document.visibilityState === 'hidden') pauseGame(); };
     addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
-  }, [shell]);
+    document.addEventListener('fullscreenchange', screenOff);
+    document.addEventListener('visibilitychange', hidden);
+    return () => { removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', screenOff); document.removeEventListener('visibilitychange', hidden); };
+  }, [pauseGame]);
 
   const update = (next: typeof db) => { save(next); setDb(next); };
+  // The phone's Back button. Every screen past home keeps one spare history entry, so Back lands here instead of
+  // leaving Romp: in a round it pauses (Back again goes home), anywhere else it goes home. On home, Back leaves as usual.
+  const guarded = useRef(false), goRef = useRef<(s: Screen) => void>(() => {});
+  const keepBack = () => { if (guarded.current) return; try { history.pushState({ romp: 1 }, ''); guarded.current = true; } catch { /* sandboxed */ } };
+  useEffect(() => {
+    const back = () => {
+      guarded.current = false;
+      const s = screenRef.current;
+      if (s.at === 'start' || s.at === 'home') return;
+      if (s.at === 'play' && !pausedRef.current) { keepBack(); return pauseGame(); } // still in the round: keep Back for the next press
+      goRef.current({ at: 'home' });
+    };
+    addEventListener('popstate', back);
+    return () => removeEventListener('popstate', back);
+  }, [pauseGame]); // eslint-disable-line react-hooks/exhaustive-deps -- keepBack only touches a ref
   const go = (s: Screen) => {
+    if (pausedRef.current) unpause(); // whatever comes next starts unpaused
+    if (s.at !== 'home' && s.at !== 'start') keepBack();
     if (s.at === 'play') energy0.current = players.map((p) => p.energy);
     if (s.at === 'brief') s.game.Play.warm(); // fetch the renderer and this game's code while the player reads how to play
     setScreen(s);
   };
+  goRef.current = go;
   const chooseMode = (m: Mode) => { setMode(m); setPlayers(m === 'together' ? 2 : 1); };
   // Tracker settings live in localStorage and are read when the tracker starts, so changing one restarts the app.
   const setTracker = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } location.reload(); };
   const toggleFx = () => { effects.on = !fx; setFx(!fx); try { localStorage.setItem('romp.fx', fx ? 'off' : 'on'); } catch { /* private mode */ } };
   const start = async () => {
-    // Fullscreen first: it needs the tap's user-activation, which is gone once the camera prompt and model load finish.
-    // Then hold landscape: a phone in a tab would otherwise turn the game sideways when it is moved on its stand.
-    try {
-      void document.documentElement.requestFullscreen()
-        .then(() => (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
-        .catch(() => {});
-    } catch { /* not supported — play windowed */ }
+    fullscreen(); // first: it needs the tap's user-activation, which is gone once the camera prompt and model load finish
     keepAwake(); // the game is played by moving, not touching: without this the phone's screen timeout dims it mid-round
     void audio().resume(); // same reason: games are later started by a hand-dwell, which is not a user gesture
     void loadAudio(); // samples decode in the background; until then sounds fall back to synth blips
@@ -378,7 +426,7 @@ function App() {
           <h2>Romp Demo · {GAMES.map((g) => g.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}</h2>
           <p className="dim">{GAMES.length} motion games with basic camera tracking.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
-            {['📺 Stand the tablet under the TV', '🚶 Step back till your whole body shows', '✊ Point at a button, close your fist to press'].map((t) => <span className="goal" key={t}>{t}</span>)}
+            {['📺 Stand the phone or tablet under the TV', '🚶 Step back till your whole body shows', '✊ Point at a button, close your fist to press', '🙅 Cross your arms over your head to pause'].map((t) => <span className="goal" key={t}>{t}</span>)}
           </div>
           <button className="primary giant" onClick={start}>Start</button>
           {error && <p className="error">{error}</p>}
@@ -421,7 +469,7 @@ function App() {
               ))}
             </div>
           </div>
-          <div className="cards">
+          <div className="cards" style={vars({ '--cols': Math.max(3, GAMES.filter((g) => g.maxPlayers >= n).length) })}>
             {GAMES.filter((g) => g.maxPlayers >= n).map((g, i) => (
               <button className="card" key={g.id} style={{ ...toneOf(g), ...vars({ '--i': i }) }} disabled={clash} onClick={() => go({ at: 'brief', game: g, stage: open(g), mode: '' })}>
                 <span className="icon">{g.icon}</span>
@@ -439,8 +487,13 @@ function App() {
           <div className="screen" style={toneOf(game)}>
             <div className="row"><h1 className="grow">{game.name}</h1><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></div>
             <div className="brief">
-              <div className="hero"><span>{game.icon}</span></div>
-              <div className="col" style={{ gap: '1.3rem' }}>
+              {/* Play sits under the picture, where it is on screen whatever the length of the rules beside it. */}
+              <div className="col" style={{ gap: '1.6rem', alignItems: 'center' }}>
+                <div className="hero"><span>{game.icon}</span></div>
+                <button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>
+                <span className="dim" style={{ textAlign: 'center' }}>🙅 Cross your arms over your head and hold to pause</span>
+              </div>
+              <div className="col rules" style={{ gap: '1.3rem' }}>
                 <div className="steps">{game.how.split('. ').map((step, i) => <p key={i} style={vars({ '--i': i })}>{step.replace(/\.$/, '')}</p>)}</div>
                 {(game.modes || (n === 2 && game.team && !game.crew)) && (
                   <div className="row">
@@ -464,25 +517,27 @@ function App() {
                   {starGoals(game.id, screen.stage, variant).map((goal, k) => <span className="goal" key={k}><Stars n={k + 1} /> {goal}</span>)}
                   <span className="dim">Two stars open the next stage · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
                 </div>
-                <div className="row"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button></div>
               </div>
             </div>
           </div>
         );
       })()}
-      {screen.at === 'play' && <screen.game.Play key={screen.turn} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))} onEnd={(scores, notes) => finish(screen, scores, notes)} />}
-      {screen.at === 'play' && paused && (
+      {screen.at === 'play' && <screen.game.Play key={`${screen.turn}.${screen.take ?? 0}`} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))} onEnd={(scores, notes) => finish(screen, scores, notes)} />}
+      {screen.at === 'play' && paused && !countIn && (
         <div className="pause">
           <div className="panel">
             <h1>Paused</h1>
-            <p className="muted">Leave {screen.game.name} and go back to home? This round will not be saved.</p>
-            <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="primary" onClick={resume}>Keep playing</button>
-              <button onClick={() => { resume(); go({ at: 'home' }); }}>Back to home</button>
+            <p className="muted">Restart or Home end this round of {screen.game.name} without saving it.</p>
+            <div className="row">
+              <button className="primary" onClick={resume}>▶ Keep playing</button>
+              <button onClick={() => go({ ...screen, take: (screen.take ?? 0) + 1 })}>↻ Restart</button>
+              <button onClick={() => go({ at: 'home' })}>⌂ Home</button>
             </div>
+            <p className="dim">Point at a button and close your fist to press it.</p>
           </div>
         </div>
       )}
+      {screen.at === 'play' && countIn > 0 && <div className="countin"><span key={countIn}>{countIn}</span></div>}
       {screen.at === 'next' && (
         <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
           <h1>{name(0)} scored <span className="crown num">{screen.scores[0]}</span></h1>
@@ -491,34 +546,36 @@ function App() {
         </div>
       )}
       {screen.at === 'results' && (
-        <div className="screen" style={{ alignItems: 'center' }}>
+        <div className="screen done" style={{ alignItems: 'center' }}>
           {party && <Confetti />}
           <h1>{screen.game.icon} {screen.game.name}{screen.mode ? ` ${screen.game.modes?.find((m) => m.id === screen.mode)?.name}` : ''} · stage {screen.stage}{teamOf(screen.game) ? ' · team' : ''}</h1>
           <div className="results">
             {screen.scores.map((score, i) => {
               const r = screen.rewards[i], top = screen.scores.length === 2 && score > screen.scores[1 - i] && !teamOf(screen.game);
+              const next = r.stars < 3 ? starGoals(screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))[r.stars] : '';
               let toast = 0;
               return (
                 <div className="panel result" key={i} style={vars({ '--tone': PLAYER_COLORS[i] })}>
                   <h2>{top && <span className="crown">👑 </span>}{name(i)}</h2>
                   <p className="score num"><CountUp to={score} /></p>
                   <div className="bigstars">{[0, 1, 2].map((k) => <span key={k} className={k < r.stars ? 'on' : ''} style={vars({ '--i': k })}>★</span>)}</div>
+                  <p className="num line"><span>+{r.xp} XP <span className="dim">· +{screen.points[i]} activity points</span></span>{next && <span className="dim">Next star at {next}</span>}</p>
                   {screen.notes[i]?.length > 0 && <p className="dim num notes">{screen.notes[i].join(' · ')}</p>}
-                  <p className="num">+{r.xp} XP <span className="dim">· +{screen.points[i]} activity points</span></p>
+                  <div className="toasts">
+                    {r.newBest && <p className="toast gold" style={vars({ '--i': toast++ })}>🏆 New best!</p>}
+                    {r.levelUp > 0 && <p className="toast pink" style={vars({ '--i': toast++ })}>⬆️ Level up! You are level {r.levelUp}</p>}
+                    {r.challenges.map((c) => <p key={c} className="toast green" style={vars({ '--i': toast++ })}>🎯 Quest done: {c}</p>)}
+                    {r.badges.map((b) => <p key={b} className="toast gold" style={vars({ '--i': toast++ })}>{BADGE_ICON[b]} Badge: {BADGES.find((x) => x.id === b)?.name ?? b}</p>)}
+                  </div>
                   <Player sessions={db.sessions} who={name(i)} tone={PLAYER_COLORS[i]} />
-                  {r.newBest && <p className="toast gold" style={vars({ '--i': toast++ })}>🏆 New best!</p>}
-                  {r.levelUp > 0 && <p className="toast pink" style={vars({ '--i': toast++ })}>⬆️ Level up! You are level {r.levelUp}</p>}
-                  {r.challenges.map((c) => <p key={c} className="toast green" style={vars({ '--i': toast++ })}>🎯 Quest done: {c}</p>)}
-                  {r.badges.map((b) => <p key={b} className="toast gold" style={vars({ '--i': toast++ })}>{BADGE_ICON[b]} Badge: {BADGES.find((x) => x.id === b)!.name}</p>)}
-                  {r.stars < 3 && <p className="dim num">Next star at {starGoals(screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))[r.stars]}</p>}
                 </div>
               );
             })}
           </div>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="primary" onClick={() => play(screen.game, screen.stage, screen.mode)}>Play again</button>
+          <div className="actions">
+            <button className="primary" onClick={() => play(screen.game, screen.stage, screen.mode)}>↻ Play again</button>
             {screen.stage < open(screen.game, screen.mode) && <button onClick={() => play(screen.game, screen.stage + 1, screen.mode)}>Next stage →</button>}
-            <button onClick={() => go({ at: 'home' })}>Home</button>
+            <button onClick={() => go({ at: 'home' })}>⌂ Home</button>
           </div>
         </div>
       )}
@@ -599,7 +656,8 @@ function App() {
         </div>
       )}
       {screen.at !== 'start' && screen.at !== 'tracking' && <Presence small={screen.at === 'play'} />}
-      {((screen.at !== 'play' && screen.at !== 'start') || paused) && <HandCursor />}
+      {((screen.at !== 'play' && screen.at !== 'start') || (paused && !countIn)) && <HandCursor />}
+      <div className="turn">Turn your phone sideways: Romp is made for landscape</div>
     </Shell.Provider>
   );
 }
