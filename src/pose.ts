@@ -495,7 +495,8 @@ async function startInline(video: HTMLVideoElement, model: string) {
   video.requestVideoFrameCallback(tick);
 }
 
-// ?sim — the mouse is everyone's right hand; arrows jump/crouch/lean; A / D raise the left / right hand; F closes the fist.
+// ?sim — the mouse is everyone's right hand; arrows jump/crouch/lean; A / D raise the left / right hand; F closes the fist;
+// hold X to cross both wrists over the head (the pause pose).
 // For building and checking games with no camera.
 function startSim() {
   perf.delegate = 'sim';
@@ -511,6 +512,7 @@ function startSim() {
       pl.steer = Math.sign(pl.lean);
       pl.hands[0] = { x: -0.5, y: keys.has('a') || keys.has('j') ? 0.8 : -0.5, vx: 0, vy: 0, seen: true, t: performance.now() };
       if (keys.has('d') || e.key === 'd' || e.key === 'j') pl.hands[1] = { x: 0.5, y: keys.has('d') || keys.has('j') ? 0.8 : -0.5, vx: 0, vy: 0, seen: true, t: performance.now() };
+      if (keys.has('x')) pl.hands = [{ x: 0.3, y: 0.9, vx: 0, vy: 0, seen: true, t: performance.now() }, { x: -0.3, y: 0.9, vx: 0, vy: 0, seen: true, t: performance.now() }]; // X = wrists crossed over the head: pause
     }
   };
   addEventListener('keydown', body);

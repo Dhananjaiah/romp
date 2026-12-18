@@ -56,8 +56,22 @@ Any static host with HTTPS can serve `dist/`, including Vercel, Netlify, Cloudfl
 root. A plain HTTP LAN address will not have camera access unless the browser explicitly trusts that origin;
 prefer HTTPS for playing on another device.
 
-In `?sim` mode, move the mouse to control a hand, use the arrow keys to lean/jump/duck, A/D to raise hands, and F to
-close a fist. Click or tap during a round to pause; Escape also pauses.
+In `?sim` mode, move the mouse to control a hand, use the arrow keys to lean/jump/duck, A/D to raise hands, F to
+close a fist, and hold X to cross both wrists over the head (the pause pose).
+
+## Pausing and going back
+
+- **Arms crossed over your head:** hold the X for about a second and the round pauses. A ring in the middle of the
+  screen fills while you hold it.
+- **The pause button** at the top right of a round, or a tap or click anywhere on the game, also pauses. So does
+  Escape on a keyboard.
+- **The phone's Back button:** in a round it pauses; press it again to go home. On any other screen it goes home.
+  Leaving fullscreen or switching to another app also pauses the round.
+- **From the pause screen:** Keep playing (with a 3, 2, 1 count back in), Restart, or Home. Restart and Home do not
+  save the round.
+
+When a round ends, "Finished!" shows for a moment, then the results. The results screen keeps Play again, Next stage
+and Home on screen on any display shape, including wide phones and a browser with its address bar showing.
 
 ## Code map
 
